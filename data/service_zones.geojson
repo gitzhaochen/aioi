@@ -1,0 +1,407 @@
+{
+  "type": "FeatureCollection",
+  "name": "service_zones",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "NS",
+        "name": "North Shore",
+        "priority": 1,
+        "active": true,
+        "valid_from": "2025-07-01",
+        "valid_to": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              174.66,
+              -36.7
+            ],
+            [
+              174.78,
+              -36.69
+            ],
+            [
+              174.82,
+              -36.76
+            ],
+            [
+              174.8,
+              -36.8
+            ],
+            [
+              174.76,
+              -36.83
+            ],
+            [
+              174.72,
+              -36.82
+            ],
+            [
+              174.68,
+              -36.78
+            ],
+            [
+              174.66,
+              -36.7
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "CEN",
+        "name": "Central Auckland",
+        "priority": 1,
+        "active": true,
+        "valid_from": "2024-01-01",
+        "valid_to": null,
+        "notes": "Interior ring = excluded precinct, handled by the specialist team"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              174.7,
+              -36.835
+            ],
+            [
+              174.8,
+              -36.835
+            ],
+            [
+              174.82,
+              -36.87
+            ],
+            [
+              174.8,
+              -36.9
+            ],
+            [
+              174.74,
+              -36.92
+            ],
+            [
+              174.69,
+              -36.91
+            ],
+            [
+              174.68,
+              -36.87
+            ],
+            [
+              174.7,
+              -36.835
+            ]
+          ],
+          [
+            [
+              174.77,
+              -36.855
+            ],
+            [
+              174.77,
+              -36.866
+            ],
+            [
+              174.784,
+              -36.866
+            ],
+            [
+              174.784,
+              -36.855
+            ],
+            [
+              174.77,
+              -36.855
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "WST",
+        "name": "West Auckland",
+        "priority": 1,
+        "active": true,
+        "valid_from": "2024-01-01",
+        "valid_to": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              174.55,
+              -36.8
+            ],
+            [
+              174.66,
+              -36.8
+            ],
+            [
+              174.7,
+              -36.86
+            ],
+            [
+              174.7,
+              -36.95
+            ],
+            [
+              174.6,
+              -36.97
+            ],
+            [
+              174.53,
+              -36.9
+            ],
+            [
+              174.55,
+              -36.8
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "STH",
+        "name": "South Auckland",
+        "priority": 2,
+        "active": true,
+        "valid_from": "2024-01-01",
+        "valid_to": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -36.95,
+              174.74
+            ],
+            [
+              -36.91,
+              174.86
+            ],
+            [
+              -36.97,
+              174.92
+            ],
+            [
+              -37.06,
+              174.92
+            ],
+            [
+              -37.08,
+              174.8
+            ],
+            [
+              -37.02,
+              174.72
+            ],
+            [
+              -36.95,
+              174.74
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "EST",
+        "name": "East Auckland",
+        "priority": 3,
+        "active": true,
+        "valid_from": "2024-01-01",
+        "valid_to": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              174.84,
+              -36.87
+            ],
+            [
+              174.96,
+              -36.86
+            ],
+            [
+              174.97,
+              -36.95
+            ],
+            [
+              175.0,
+              -36.9
+            ],
+            [
+              174.92,
+              -36.965
+            ],
+            [
+              174.86,
+              -36.93
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "GLF",
+        "name": "Hauraki Gulf Islands",
+        "priority": 3,
+        "active": true,
+        "valid_from": "2024-01-01",
+        "valid_to": null
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                174.93,
+                -36.76
+              ],
+              [
+                175.2,
+                -36.76
+              ],
+              [
+                175.2,
+                -36.845
+              ],
+              [
+                174.93,
+                -36.845
+              ],
+              [
+                174.93,
+                -36.76
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                175.25,
+                -36.05
+              ],
+              [
+                175.6,
+                -36.05
+              ],
+              [
+                175.6,
+                -36.35
+              ],
+              [
+                175.25,
+                -36.35
+              ],
+              [
+                175.25,
+                -36.05
+              ]
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "RDN",
+        "name": "Rodney",
+        "priority": 3,
+        "active": false,
+        "valid_from": "2024-01-01",
+        "valid_to": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              174.4,
+              -36.3
+            ],
+            [
+              174.8,
+              -36.3
+            ],
+            [
+              174.8,
+              -36.69
+            ],
+            [
+              174.4,
+              -36.69
+            ],
+            [
+              174.4,
+              -36.3
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "NS",
+        "name": "North Shore (2024 boundary)",
+        "priority": 1,
+        "active": true,
+        "valid_from": "2024-01-01",
+        "valid_to": "2025-06-30"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              174.7,
+              -36.72
+            ],
+            [
+              174.78,
+              -36.72
+            ],
+            [
+              174.8,
+              -36.78
+            ],
+            [
+              174.76,
+              -36.82
+            ],
+            [
+              174.69,
+              -36.845
+            ],
+            [
+              174.7,
+              -36.72
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
