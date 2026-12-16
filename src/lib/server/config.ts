@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type { ZoneTieBreak } from '../domain/types';
 import { DEFAULT_LINZ_QUERY_URL } from '../geocoding/linz';
 
@@ -11,9 +10,26 @@ export interface AppConfig {
   rateLimitBurst: number;
   geocoderQueryUrl: string;
   logLevel: LogLevel;
-  dataDir: string;
   googleMapsEmbedApiKey: string | null;
 }
+
+/**
+ * These values are referenced statically so Next can inline them at build time.
+ * Amplify Hosting does not automatically expose console environment variables
+ * to Next.js server components at runtime; next.config.ts also writes the same
+ * values into its `env` block. Changing them therefore needs a rebuild/redeploy.
+ * They are non-secret configuration (the Maps Embed key is browser-visible).
+ */
+const buildTimeEnv: NodeJS.ProcessEnv = {
+  NODE_ENV: process.env.NODE_ENV,
+  GOOGLE_MAPS_EMBED_API_KEY: process.env.GOOGLE_MAPS_EMBED_API_KEY,
+  ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
+  ZONE_TIE_BREAK: process.env.ZONE_TIE_BREAK,
+  RATE_LIMIT_REQUESTS_PER_MINUTE: process.env.RATE_LIMIT_REQUESTS_PER_MINUTE,
+  RATE_LIMIT_BURST: process.env.RATE_LIMIT_BURST,
+  LINZ_ADDRESS_QUERY_URL: process.env.LINZ_ADDRESS_QUERY_URL,
+  LOG_LEVEL: process.env.LOG_LEVEL,
+};
 
 function parseTieBreak(value: string | undefined): ZoneTieBreak {
   if (value === 'zone-id' || value === 'document-order' || value === 'area') return value;
@@ -50,7 +66,7 @@ export function parseAllowedOrigins(value: string | undefined): string[] {
   return [...new Set(origins)];
 }
 
-export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+export function readConfig(env: NodeJS.ProcessEnv = buildTimeEnv): AppConfig {
   return {
     tieBreak: parseTieBreak(env.ZONE_TIE_BREAK),
     allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
@@ -58,7 +74,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rateLimitBurst: parsePositiveInteger(env.RATE_LIMIT_BURST, 10),
     geocoderQueryUrl: env.LINZ_ADDRESS_QUERY_URL?.trim() || DEFAULT_LINZ_QUERY_URL,
     logLevel: parseLogLevel(env.LOG_LEVEL),
-    dataDir: env.DATA_DIR?.trim() || path.join(process.cwd(), 'data'),
     googleMapsEmbedApiKey: env.GOOGLE_MAPS_EMBED_API_KEY?.trim() || null,
   };
 }

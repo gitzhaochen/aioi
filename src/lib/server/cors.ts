@@ -32,6 +32,13 @@ export function decideOrigin(request: Request, allowedOrigins: string[]): Origin
     return { allowed: true, origin: normalizedOrigin };
   }
 
+  // Amplify Hosting terminates CloudFront and invokes the SSR compute with the
+  // origin host possibly rewritten. Modern browsers tell us whether a request
+  // is same-origin with this header; it cannot be forged by cross-origin JS.
+  if (request.headers.get('sec-fetch-site') === 'same-origin') {
+    return { allowed: true, origin: normalizedOrigin };
+  }
+
   try {
     const parsed = new URL(normalizedOrigin);
     if (
@@ -72,17 +79,17 @@ export function apiSecurityHeaders(request: Request): Record<string, string> {
 }
 
 export function getClientIp(request: Request): string {
-  // This header is injected/overwritten by the Lambda bridge from
-  // event.requestContext.http.sourceIp. Do not trust a client-supplied copy.
-  const trusted = request.headers.get('x-claim-client-ip');
-  if (trusted && trusted.trim().length > 0) return trusted.trim();
-
-  // Local development / non-Lambda fallback. Production always uses the
-  // Lambda bridge header above.
+  // CloudFront (fronting Amplify Hosting SSR) appends the viewer IP to
+  // X-Forwarded-For. Use the right-most entry so a client-supplied prefix
+  // cannot choose someone else's rate-limit key.
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
+    const parts = forwarded
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const last = parts.at(-1);
+    if (last) return last;
   }
   return 'unknown';
 }

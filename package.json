@@ -7,7 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
+    "predev": "npm run data:generate",
     "dev": "next dev",
+    "prebuild": "npm run data:generate",
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
@@ -16,28 +18,19 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "data:report": "tsx scripts/report-data-quality.ts",
-    "build:lambda": "next build && tsx scripts/package-lambda.ts",
-    "verify:lambda": "tsx scripts/verify-lambda.ts",
-    "bootstrap": "cdk bootstrap --region ap-southeast-6",
-    "synth": "npm run build:lambda && cdk synth --region ap-southeast-6",
-    "deploy": "npm run build:lambda && cdk deploy --region ap-southeast-6 --require-approval never",
-    "destroy": "cdk destroy --region ap-southeast-6 --force"
+    "data:generate": "tsx scripts/generate-reference-data.ts",
+    "data:report": "tsx scripts/report-data-quality.ts"
   },
   "dependencies": {
     "csv-parse": "^7.0.3",
     "next": "16.5.2",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "serverless-http": "^4.0.0"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "aws-cdk": "^2.1151.0",
-    "aws-cdk-lib": "^2.279.0",
-    "constructs": "^10.4.2",
     "eslint": "^9.0.0",
     "eslint-config-next": "16.5.2",
     "prettier": "^3.0.0",

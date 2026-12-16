@@ -49,7 +49,6 @@ export function createTestRuntime(options: TestRuntimeOptions = {}): TestRuntime
 
   const env: NodeJS.ProcessEnv = {
     NODE_ENV: 'test',
-    DATA_DIR: path.resolve(process.cwd(), 'data'),
     RATE_LIMIT_REQUESTS_PER_MINUTE: '600',
     RATE_LIMIT_BURST: '100',
     LOG_LEVEL: 'debug',

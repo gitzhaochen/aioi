@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import packageJson from './package.json';
 
 const isDevelopment = process.env.NODE_ENV !== 'production';
 
@@ -16,17 +17,27 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  output: 'standalone',
   reactStrictMode: true,
   poweredByHeader: false,
   agentRules: false,
-  // serverless-http returns buffered responses; keep them uncompressed so the
-  // API Gateway proxy response body is never mistaken for binary content.
-  compress: false,
   // The UI has no raster images and does not use next/image. Disabling the
-  // optimizer avoids shipping a platform-specific sharp binary to Lambda.
+  // optimizer avoids provisioning an unused image-optimization path.
   images: { unoptimized: true },
   experimental: { agentUpgrade: false },
+  // Amplify Hosting exposes console variables to the build environment, but
+  // Next.js server components do not receive them at runtime by default. These
+  // are all non-secret configuration values (the Maps Embed key is intentionally
+  // browser-visible); changing one requires a rebuild/redeploy.
+  env: {
+    APP_VERSION: process.env.APP_VERSION ?? packageJson.version,
+    GOOGLE_MAPS_EMBED_API_KEY: process.env.GOOGLE_MAPS_EMBED_API_KEY ?? '',
+    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',
+    ZONE_TIE_BREAK: process.env.ZONE_TIE_BREAK ?? 'area',
+    RATE_LIMIT_REQUESTS_PER_MINUTE: process.env.RATE_LIMIT_REQUESTS_PER_MINUTE ?? '30',
+    RATE_LIMIT_BURST: process.env.RATE_LIMIT_BURST ?? '10',
+    LINZ_ADDRESS_QUERY_URL: process.env.LINZ_ADDRESS_QUERY_URL ?? '',
+    LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
+  },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];
   },

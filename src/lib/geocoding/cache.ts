@@ -19,7 +19,7 @@ const DEFAULT_NEGATIVE_TTL_MS = 5 * 60 * 1000;
 /**
  * Per-container TTL cache plus in-flight request coalescing. LINZ address data
  * is CC BY 4.0 and may be cached; keeping it only in memory avoids creating a
- * persistent store of customer addresses. A warm Lambda container can serve
+ * persistent store of customer addresses. A warm SSR instance can serve
  * repeat lookups during storms without touching the provider.
  */
 export class CachingGeocoder implements Geocoder {

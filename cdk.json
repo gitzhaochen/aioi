@@ -1,8 +1,0 @@
-{
-  "app": "npx tsx infra/bin/app.ts",
-  "watch": {
-    "include": ["infra/**", "package.json", ".next/standalone/**"],
-    "exclude": ["node_modules", ".next", "cdk.out"]
-  },
-  "context": {}
-}

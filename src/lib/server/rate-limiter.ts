@@ -22,9 +22,10 @@ export interface TokenBucketOptions {
 }
 
 /**
- * Per-container token bucket keyed by a trusted client IP from the Lambda
- * bridge. It is a cheap first defence; API Gateway stage throttling is the
- * global backstop across containers.
+ * Per-process token bucket keyed by the viewer IP that CloudFront forwards to
+ * Amplify Hosting's SSR compute. Amplify does not expose an API Gateway-style
+ * global stage throttle, so this is the app-level first defence and a managed
+ * edge/WAF rule is the production backstop.
  */
 export class TokenBucketRateLimiter implements RateLimiter {
   private readonly buckets = new Map<string, Bucket>();

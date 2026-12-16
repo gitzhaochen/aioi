@@ -6,11 +6,9 @@ const config = [
     ignores: [
       'node_modules/**',
       '.next/**',
-      'cdk.out/**',
       'build/**',
       'coverage/**',
-      'lambda/**',
-      'infra/cdk.out/**',
+      'src/generated/**',
       'next-env.d.ts',
     ],
   },

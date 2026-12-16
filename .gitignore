@@ -4,8 +4,8 @@ node_modules/
 out/
 build/
 coverage/
-cdk.out/
 *.tsbuildinfo
+.amplify/
 
 # Local environment and secrets
 .env
@@ -22,6 +22,3 @@ cdk.out/
 .vscode/
 *.log
 AGENTS.md
-
-# CDK deployment metadata
-cdk.context.json

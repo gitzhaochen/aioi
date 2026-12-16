@@ -1,4 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { readConfig } from './lib/server/config';
+import { getClientIp } from './lib/server/cors';
+import { TokenBucketRateLimiter } from './lib/server/rate-limiter';
+
+const rateLimitConfig = readConfig();
+const pageRateLimiter = new TokenBucketRateLimiter({
+  requestsPerMinute: rateLimitConfig.rateLimitRequestsPerMinute,
+  burst: rateLimitConfig.rateLimitBurst,
+});
 
 /**
  * Per-request CSP nonce for document responses. Next.js reads the nonce from
@@ -6,6 +15,26 @@ import { NextResponse, type NextRequest } from 'next/server';
  * The root page is dynamically rendered, so each response gets a fresh nonce.
  */
 export function proxy(_request: NextRequest) {
+  const allowance = pageRateLimiter.consume(getClientIp(_request));
+  if (!allowance.allowed) {
+    return new NextResponse(
+      JSON.stringify({
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many page requests. Please try again shortly.',
+        },
+      }),
+      {
+        status: 429,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'private, no-store',
+          'retry-after': String(allowance.retryAfterSeconds),
+        },
+      },
+    );
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const isDevelopment = process.env.NODE_ENV === 'development';
   const policy = [
@@ -31,6 +60,9 @@ export function proxy(_request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('content-security-policy', policy);
+  // The nonce is per request; never let a CDN cache a document with a stale
+  // nonce. Hashed static assets are excluded from this matcher.
+  response.headers.set('cache-control', 'private, no-store');
   return response;
 }
 
@@ -38,7 +70,7 @@ export const config = {
   matcher: [
     {
       // API routes and hashed static assets do not render documents.
-      source: '/((?!v1|_next/static|_next/image|favicon.ico).*)',
+      source: '/((?!v1|_next/static|_next/image|favicon.ico|icon.svg).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

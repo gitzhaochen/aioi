@@ -1,13 +1,15 @@
 # AI usage
 
-> Draft to finish before submission: replace the two `TODO` blocks with real prompt excerpts and
-> the actual time spent, and review every statement below as your own.
+> Draft to finish before submission: replace the remaining `TODO` (actual time spent), add any
+> other prompts you wrote if you want the full three-to-five, and review every statement below as
+> your own.
 
 ## 1. Tools and models
 
 - **DeepSeek Harness / deepseek-flash** — this agent session: requirements analysis, design
-  options, implementation, tests, infrastructure, review prompts and documentation. No model was
-  given AWS credentials, Google Cloud credentials, or access to the production account.
+  options, implementation, tests, deployment configuration (initially a custom CDK/Lambda stack,
+  later AWS Amplify Hosting), review prompts and documentation. No model was given AWS credentials,
+  Google Cloud credentials, or access to the production account.
 - **Candidate:** add any other AI tools/models you used during review, deployment or the interview
   preparation, and what you used each for.
 
@@ -18,10 +20,11 @@
    > 这个是项目需求文档，… 我计划使用nextjs(前后端)+google map 服务，需要部署到aws上，项目最终包含精简的
    > README.md、DESIGN.md 和 AI_USAGE.md，请帮分步骤实施吧
 
-2. **TODO (candidate): paste 2–4 further prompts you actually wrote during review/deployment.**
-   Good candidates are the prompt where you challenged the Google Maps cost, the one where you
-   asked for the abuse/security review, and the one where you asked for deployment verification.
-   Replace this placeholder before submitting.
+2. The deployment review (excerpts of two further prompts from the same session):
+
+   > 当前的aws部署方案是啥
+
+   > 部署方案 换成 AWS Amplify，删除涉及的相关文件
 
 ## 3. Where AI output needed correction
 
@@ -35,22 +38,27 @@
    the fallback prefix query had returned it. The code now requires every supplied suburb/city
    token to appear in a candidate and returns `ADDRESS_NOT_FOUND` otherwise. I added this to the
    regression tests.
-3. **Docker/Lambda Web Adapter was over-engineering for this environment.** The initial packaging
-   thought was a Docker image or a managed Lambda Web Adapter layer. There was no local Docker, and
-   the adapter layer is region-specific. I replaced it with a small, locally testable
-   `serverless-http` bridge and a synthetic API Gateway event verification script.
-4. **The first CSP allowed unsafe inline scripts.** That made the HTML output less meaningful as
+3. **The first CSP allowed unsafe inline scripts.** That made the HTML output less meaningful as
    XSS defence. I moved CSP generation into a per-request proxy with a nonce, verified hydration in
    a real browser, and kept `unsafe-eval` only for the development environment where React needs it.
+4. **The first deployment was too much custom infrastructure for the chosen approach.** The AI first
+   built a custom Lambda + API Gateway + CDK stack. After reviewing the deployment choice I asked for
+   the Git-connected AWS Amplify Hosting path instead, and we removed the custom files, added
+   `amplify.yml`, and switched to build-time data bundling and build-time configuration. Amplify Hosting's console environment
+   variables are not exposed to Next.js server components by default, so I verified that a build
+   created with the variables set still produced the map iframe after the server was started
+   without them. The trade-offs (Sydney region, no API Gateway global throttle, manual alarms and
+   Budget) are recorded in DESIGN.md; the earlier stack remains in Git history for comparison.
 
 ## 4. What I deliberately did not delegate
 
-- AWS account access, deployment, SNS email confirmation, Budgets evidence capture and teardown
-  were kept with me; no credentials were shared with the AI tool.
+- AWS account access, creating the Amplify Hosting app and connecting Git, environment-variable and
+  branch settings, any manual AWS Budget/WAF/alarm setup, and teardown were kept with me; no
+  credentials were shared with the AI tool.
 - The final choice to accept a public LINZ endpoint (no SLA, third-party processing), the privacy
-  assessment for sending addresses to LINZ/Google, and the residual distributed-abuse risk are
-  business/risk calls I will review and own before submission; I do not treat the model's
-  recommendation as a substitute for that review.
+  assessment for sending addresses to LINZ/Google and processing requests in Sydney, and the
+  residual distributed-abuse and cost risk are business/risk calls I will review and own before
+  submission; I do not treat the model's recommendation as a substitute for that review.
 - I will read and verify the submitted code and the live deployment myself before the interview;
   every line needs to be explainable.
 

@@ -33,7 +33,9 @@ function apiRequest(
   const headers = new Headers({
     'content-type': 'application/json',
     'x-forwarded-host': 'api.example.com',
-    'x-claim-client-ip': options.ip ?? CLIENT_IP,
+    // Simulate CloudFront/Amplify appending the real viewer IP after a
+    // client-supplied value. The right-most entry must win.
+    'x-forwarded-for': `198.51.100.99, ${options.ip ?? CLIENT_IP}`,
   });
   const origin = options.origin === undefined ? API_ORIGIN : options.origin;
   if (origin !== null) headers.set('origin', origin);
@@ -236,6 +238,21 @@ describe('locate endpoint', () => {
     expect(cors.status).toBe(200);
     expect(cors.headers.get('access-control-allow-origin')).toBe('https://app.example.com');
     expect(cors.headers.get('vary')).toBe('Origin');
+
+    // Amplify/CloudFront can rewrite the origin host. A browser same-origin
+    // signal is sufficient and cannot be forged by cross-origin JavaScript.
+    const rewrittenHost = await handleLocateRequest(
+      apiRequest('/v1/locate', {
+        headers: {
+          'x-forwarded-host': 'internal-ssr.example',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: { address: '1 Queen Street, Auckland Central, Auckland' },
+      }),
+      runtime,
+    );
+    expect(rewrittenHost.status).toBe(200);
+    expect(rewrittenHost.headers.get('access-control-allow-origin')).toBe(API_ORIGIN);
 
     const options = handleLocateOptionsRequest(
       apiRequest('/v1/locate', { method: 'OPTIONS' }),

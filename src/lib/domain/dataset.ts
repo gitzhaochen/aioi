@@ -21,23 +21,15 @@ export function countIssuesBySeverity(issues: DataIssue[]): Record<DataIssue['se
 }
 
 /**
- * Load and clean the supplied files. Individual bad rows/features become
- * issues; only unreadable or structurally unusable files throw.
+ * Parse and clean the supplied file contents. The web runtime uses the
+ * build-time bundled strings while tests and the data-quality report use the
+ * same function with contents read from disk.
  */
-export function loadDatasetFromDirectory(dataDir: string, now: Date = new Date()): Dataset {
-  let zonesText: string;
-  let repairersText: string;
-  try {
-    zonesText = readFileSync(path.join(dataDir, 'service_zones.geojson'), 'utf8');
-  } catch {
-    throw new DataFormatError('Could not read service_zones.geojson.');
-  }
-  try {
-    repairersText = readFileSync(path.join(dataDir, 'repairers.csv'), 'utf8');
-  } catch {
-    throw new DataFormatError('Could not read repairers.csv.');
-  }
-
+export function loadDatasetFromTexts(
+  zonesText: string,
+  repairersText: string,
+  now: Date = new Date(),
+): Dataset {
   let zonesJson: unknown;
   try {
     zonesJson = JSON.parse(zonesText);
@@ -63,4 +55,24 @@ export function loadDatasetFromDirectory(dataDir: string, now: Date = new Date()
       repairers: sha256(repairersText),
     },
   };
+}
+
+/**
+ * Load and clean the supplied files from disk. Individual bad rows/features
+ * become issues; only unreadable or structurally unusable files throw.
+ */
+export function loadDatasetFromDirectory(dataDir: string, now: Date = new Date()): Dataset {
+  let zonesText: string;
+  let repairersText: string;
+  try {
+    zonesText = readFileSync(path.join(dataDir, 'service_zones.geojson'), 'utf8');
+  } catch {
+    throw new DataFormatError('Could not read service_zones.geojson.');
+  }
+  try {
+    repairersText = readFileSync(path.join(dataDir, 'repairers.csv'), 'utf8');
+  } catch {
+    throw new DataFormatError('Could not read repairers.csv.');
+  }
+  return loadDatasetFromTexts(zonesText, repairersText, now);
 }
