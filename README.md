@@ -7,6 +7,12 @@ returns up to three approved repairers nearest the incident.
 This is a deliberately small submission: one Next.js 16 application (UI and API) on one AWS Lambda
 behind an API Gateway HTTP API, with TypeScript CDK for all infrastructure and no database.
 
+**Why this stack:** serverless has no idle cost at 3,000 lookups/day, and API Gateway supplies HTTPS,
+scoped invocation and a built-in throttle. Next.js keeps the UI, API and domain tests in one
+TypeScript codebase with a fast local loop. LINZ is free and authoritative; using Google for
+geocoding would cost about $400/month at this load. CDK makes the whole stack reproducible and
+removable. The reasoning and the 10x cost trade-off are in [DESIGN.md](DESIGN.md).
+
 ## Quick start
 
 Prerequisites: Node.js 22+, npm, and AWS credentials with permission to deploy (CDK bootstrap,
