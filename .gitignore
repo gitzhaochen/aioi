@@ -13,7 +13,6 @@ package-lock.json
 yarn.lock
 
 # Local environment and secrets
-.env
 .env.*
 !.env.example
 
