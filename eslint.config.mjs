@@ -6,6 +6,7 @@ const config = [
     ignores: [
       'node_modules/**',
       '.next/**',
+      '.pnpm-store/**',
       'build/**',
       'coverage/**',
       'src/generated/**',

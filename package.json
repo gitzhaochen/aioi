@@ -6,11 +6,10 @@
   "engines": {
     "node": ">=22"
   },
+  "packageManager": "pnpm@11.29.0",
   "scripts": {
-    "predev": "npm run data:generate",
-    "dev": "next dev",
-    "prebuild": "npm run data:generate",
-    "build": "next build",
+    "dev": "pnpm data:generate && next dev",
+    "build": "pnpm data:generate && next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",

@@ -18,28 +18,29 @@ code-managed alarms or AWS Budget—are explained in [DESIGN.md](DESIGN.md).
 
 ## Quick start
 
-Prerequisites: Node.js 22+ and npm. Deploying also needs an AWS account and a GitHub or GitLab
-repository connected to Amplify Hosting.
+Prerequisites: Node.js 22+ and pnpm 11 (the repo pins `pnpm@11.29.0` via `packageManager`; run
+`corepack enable` once if pnpm is not already on your PATH). Deploying also needs an AWS account and
+a GitHub or GitLab repository connected to Amplify Hosting.
 
 ```bash
 cp .env.example .env.local       # all values are optional for a working demo
-npm install
-npm run dev                      # http://localhost:3000
+pnpm install
+pnpm dev                         # http://localhost:3000
 ```
 
-`npm run data:generate` runs automatically before `dev` and `build`. It recreates
+The `dev` and `build` scripts run `pnpm data:generate` automatically. It recreates
 [`src/generated/reference-data.ts`](src/generated/reference-data.ts) from the unchanged files in
 [`data/`](data/), so the SSR runtime never depends on a writable project directory. The first
 request to a LINZ address takes about 0.5–2 seconds; a warm server process caches positive results
 for its lifetime. Local development needs internet access to LINZ.
 
 ```bash
-npm test                         # 70 unit/API/data tests, no AWS or network calls
-npm run lint
-npm run typecheck
-npm run format:check
-npm run build                    # Next.js production build
-npm run data:report -- --write   # regenerate DATA_QUALITY.md
+pnpm test                        # 70 unit/API/data tests, no AWS or network calls
+pnpm lint
+pnpm typecheck
+pnpm format:check
+pnpm build                       # Next.js production build
+pnpm data:report --write         # regenerate DATA_QUALITY.md
 ```
 
 ## API
@@ -110,8 +111,8 @@ the new Amplify Gen 3 product.)
    | `LINZ_ADDRESS_QUERY_URL`         | Override for a local/mocked geocoder endpoint. Default is LINZ's service. |
    | `LOG_LEVEL`                      | `debug`, `info` (default), `warn` or `error`.                             |
 
-4. Deploy. The build runs `npm ci`, then `npm run build`; `prebuild` regenerates the bundled data.
-   Amplify serves the Next.js output from `.next` and gives the branch an
+4. Deploy. The build runs `pnpm install --frozen-lockfile`, then `pnpm build`; the build script
+   regenerates the bundled data. Amplify serves the Next.js output from `.next` and gives the branch an
    `https://<branch>.<app-id>.amplifyapp.com` URL. Pushes to the connected branch rebuild
    automatically.
 5. For the optional map, restrict the Google Maps Embed key in Google Cloud Console to the **Maps
@@ -171,6 +172,8 @@ Full design rationale, cost model, threat model and production recommendations:
 - The supplied candidate brief and raw data-pack originals are intentionally not tracked by Git;
   only the unchanged application copies in `data/` are committed. Keep the repository private.
 - No secrets are committed; `.env.local` is ignored and `.env.example` contains names only.
+- Package management is pnpm 11.29.0 (pinned in `packageManager`); `pnpm-lock.yaml` is committed and
+  CI/Amplify install with `--frozen-lockfile`.
 - The LINZ address data is CC BY 4.0; the UI links to its source.
 - **Time spent:** TODO — replace with the actual focused time before submission (the brief asks for
   this).

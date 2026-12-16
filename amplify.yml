@@ -4,11 +4,13 @@ frontend:
     preBuild:
       commands:
         - nvm use 22 || nvm install 22
-        - npm ci
+        - corepack enable
+        - corepack prepare pnpm@11.29.0 --activate
+        - pnpm install --frozen-lockfile
     build:
       commands:
-        # prebuild regenerates src/generated/reference-data.ts from data/
-        - npm run build
+        # build regenerates src/generated/reference-data.ts from data/
+        - pnpm build
   artifacts:
     baseDirectory: .next
     files:

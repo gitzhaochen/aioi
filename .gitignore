@@ -6,6 +6,11 @@ build/
 coverage/
 *.tsbuildinfo
 .amplify/
+.pnpm-store/
+
+# Only pnpm is used; other package-manager lockfiles are not tracked.
+package-lock.json
+yarn.lock
 
 # Local environment and secrets
 .env

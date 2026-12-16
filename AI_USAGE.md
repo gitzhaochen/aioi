@@ -1,8 +1,8 @@
 # AI usage
 
 > Draft to finish before submission: replace the remaining `TODO` (actual time spent), add any
-> other prompts you wrote if you want the full three-to-five, and review every statement below as
-> your own.
+> further prompts you want to include (four are listed), and review every statement below as your
+> own.
 
 ## 1. Tools and models
 
@@ -25,6 +25,10 @@
    > 当前的aws部署方案是啥
 
    > 部署方案 换成 AWS Amplify，删除涉及的相关文件
+
+3. The package-manager switch (excerpt):
+
+   > 换成pnpm方案
 
 ## 3. Where AI output needed correction
 
@@ -55,6 +59,8 @@
 - AWS account access, creating the Amplify Hosting app and connecting Git, environment-variable and
   branch settings, any manual AWS Budget/WAF/alarm setup, and teardown were kept with me; no
   credentials were shared with the AI tool.
+- I chose pnpm 11 as the package manager and reviewed the resulting lockfile, CI and Amplify build
+  command changes myself.
 - The final choice to accept a public LINZ endpoint (no SLA, third-party processing), the privacy
   assessment for sending addresses to LINZ/Google and processing requests in Sydney, and the
   residual distributed-abuse and cost risk are business/risk calls I will review and own before

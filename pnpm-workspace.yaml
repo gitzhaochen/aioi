@@ -1,0 +1,20 @@
+# pnpm 11 configuration. Build scripts are denied unless explicitly allowed.
+allowBuilds:
+  esbuild: true
+  fsevents: true
+# Next 16.5.2 was published 2026-12-15T18:55Z, inside pnpm 11's default
+# one-day minimum release age when this lockfile was generated. These are
+# explicit, temporary exceptions to that policy.
+minimumReleaseAgeExclude:
+  - '@next/env@16.5.2'
+  - '@next/eslint-plugin-next@16.5.2'
+  - '@next/swc-darwin-arm64@16.5.2'
+  - '@next/swc-darwin-x64@16.5.2'
+  - '@next/swc-linux-arm64-gnu@16.5.2'
+  - '@next/swc-linux-arm64-musl@16.5.2'
+  - '@next/swc-linux-x64-gnu@16.5.2'
+  - '@next/swc-linux-x64-musl@16.5.2'
+  - '@next/swc-win32-arm64-msvc@16.5.2'
+  - '@next/swc-win32-x64-msvc@16.5.2'
+  - eslint-config-next@16.5.2
+  - next@16.5.2
