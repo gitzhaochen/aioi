@@ -1,9 +1,9 @@
 # Claim location and repairer matching
 
-A small full-stack service for a New Zealand motor insurer. Given an incident street address, it
-can offer Google Places address suggestions while typing, then geocodes the chosen address with
-the authoritative LINZ NZ Addresses dataset, selects the repair service zone and returns up to three
-approved repairers nearest the incident.
+A small full-stack service for a New Zealand motor insurer. Given an incident street address (or
+the browser's current location), it can offer Google Places address suggestions while typing, then
+geocode the chosen address with the authoritative LINZ NZ Addresses dataset, select the repair
+service zone and return up to three approved repairers nearest the incident.
 
 This is a deliberately small submission: one Next.js 16 application (UI and API) deployed to
 **AWS Amplify Hosting** as a Git-connected managed Next.js SSR app, with no database. The earlier
@@ -32,7 +32,13 @@ pnpm dev                         # http://localhost:3000
 ```
 
 To exercise autocomplete locally, set `GOOGLE_PLACES_API_KEY` in `.env.local` after enabling
-Places API (New) in Google Cloud; without it the address form is manual-entry only.
+Places API (New) in Google Cloud; without it, suggestions are off, but manual entry and "Use
+current location" still work.
+
+The "Use current location" button beside the address field asks the browser for geolocation
+permission and needs HTTPS (localhost is allowed during development). It matches the exact
+coordinates directly; LINZ reverse-geocodes them only for a display address, so it does not need
+the Google key. The button falls back to a "Current location" label if no address is within 100 m.
 
 The `dev` and `build` scripts run `pnpm data:generate` automatically. It recreates
 [`src/generated/reference-data.ts`](src/generated/reference-data.ts) from the unchanged files in
@@ -42,7 +48,7 @@ for its lifetime. Local development needs internet access to LINZ (and to Google
 enabled).
 
 ```bash
-pnpm test                        # 79 unit/API/data tests, no AWS or network calls
+pnpm test                        # 85 unit/API/data tests, no AWS or network calls
 pnpm lint
 pnpm typecheck
 pnpm format:check
@@ -53,7 +59,8 @@ pnpm data:report --write         # regenerate DATA_QUALITY.md
 ## API
 
 `GET /v1/health` reports dataset counts, data-quality issue counts, checksums and the app version.
-`POST /v1/locate` accepts a JSON body containing only an `address` of at most 4 KB.
+`POST /v1/locate` accepts a JSON body with exactly one of: an `address` of at most 4 KB, or a
+`location` object `{ "lat": number, "lon": number }` (a New Zealand point).
 `POST /v1/address-suggestions` accepts only a `query` string (3–200 characters) and returns up to
 five Google Places address predictions. It uses a separate per-IP rate bucket and returns 503 when
 Google Places is not configured. All routes are same-origin in production, JSON, rate-limited per
@@ -69,6 +76,10 @@ curl -sS -X POST "<amplify-url>/v1/address-suggestions" \
 curl -sS -X POST "<amplify-url>/v1/locate" \
   -H 'Content-Type: application/json' \
   --data '{"address":"1 Queen Street, Auckland Central, Auckland 1010"}'
+
+curl -sS -X POST "<amplify-url>/v1/locate" \
+  -H 'Content-Type: application/json' \
+  --data '{"location":{"lat":-36.843387,"lon":174.766421}}'
 ```
 
 The suggestion response has this shape (empty `suggestions` when nothing matches):
@@ -91,6 +102,12 @@ The UI waits for a typing pause, requires three characters, and shows the predic
 accessible combobox/listbox with "Powered by Google Maps" attribution. Suggestion queries and
 results are not written to application logs or cached; when a suggestion is selected, the normal
 `/v1/locate` request still geocodes the address with LINZ.
+
+For a `location` request, `address.input` is `"Current location"`. Zone and repairer matching use
+the supplied coordinates exactly, while a nearby LINZ address may populate `address.matched` for
+display. Coordinates, like addresses and IP addresses, are not written to application logs. The
+browser only sends the coordinates after the user grants permission; the page's
+`Permissions-Policy` allows geolocation for its own origin.
 
 ```json
 {

@@ -1,4 +1,4 @@
-import { isInNewZealand } from '../domain/geo';
+import { haversineDistanceKm, isInNewZealand } from '../domain/geo';
 import { GeocoderUnavailableError } from '../domain/errors';
 import {
   compactAddressTokens,
@@ -7,7 +7,8 @@ import {
   tokenSimilarity,
   type NormalizedAddress,
 } from './normalize';
-import type { GeocodeCandidate, GeocodeResult, Geocoder } from './types';
+import type { GeocodeCandidate, GeocodeResult, Geocoder, ReverseGeocoder } from './types';
+import type { LatLon } from '../domain/types';
 
 export const DEFAULT_LINZ_QUERY_URL =
   'https://services.arcgis.com/xdsHIIxuCWByZiCB/ArcGIS/rest/services/LINZ_NZ_Addresses/FeatureServer/0/query';
@@ -15,6 +16,7 @@ export const DEFAULT_LINZ_QUERY_URL =
 const DEFAULT_TIMEOUT_MS = 3500;
 const MAX_RESULT_RECORDS = 20;
 const MAX_CANDIDATES = 5;
+const REVERSE_SEARCH_METERS = 100;
 
 interface ArcGisFeature {
   attributes?: {
@@ -49,7 +51,7 @@ function candidateKey(candidate: RawCandidate): string {
   return `${candidate.address}|${candidate.location.lat.toFixed(6)}|${candidate.location.lon.toFixed(6)}`;
 }
 
-export class LinzGeocoder implements Geocoder {
+export class LinzGeocoder implements Geocoder, ReverseGeocoder {
   private readonly queryUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
@@ -84,6 +86,35 @@ export class LinzGeocoder implements Geocoder {
     return this.resolve(normalized, candidates);
   }
 
+  async reverseGeocode(location: LatLon): Promise<string | null> {
+    const params = new URLSearchParams({
+      where: '1=1',
+      geometry: `${location.lon},${location.lat}`,
+      geometryType: 'esriGeometryPoint',
+      inSR: '4326',
+      spatialRel: 'esriSpatialRelIntersects',
+      distance: String(REVERSE_SEARCH_METERS),
+      units: 'esriSRUnit_Meter',
+      outFields: 'address_id,full_address',
+      returnGeometry: 'true',
+      outSR: '4326',
+      f: 'json',
+      resultRecordCount: String(MAX_RESULT_RECORDS),
+    });
+    const features = await this.fetchFeatures(params);
+
+    let nearest: { address: string; distanceKm: number } | null = null;
+    for (const feature of features) {
+      const candidate = this.candidateFromFeature(feature);
+      if (!candidate) continue;
+      const distanceKm = haversineDistanceKm(location, candidate.location);
+      if (nearest === null || distanceKm < nearest.distanceKm) {
+        nearest = { address: candidate.address, distanceKm };
+      }
+    }
+    return nearest?.address ?? null;
+  }
+
   private async searchFallback(normalized: NormalizedAddress): Promise<RawCandidate[]> {
     if (normalized.prefix.length === 0) return [];
 
@@ -109,6 +140,16 @@ export class LinzGeocoder implements Geocoder {
       f: 'json',
       resultRecordCount: String(limit),
     });
+    const features = await this.fetchFeatures(params);
+    const unique = new Map<string, RawCandidate>();
+    for (const feature of features) {
+      const candidate = this.candidateFromFeature(feature);
+      if (candidate) unique.set(candidateKey(candidate), candidate);
+    }
+    return [...unique.values()];
+  }
+
+  private async fetchFeatures(params: URLSearchParams): Promise<ArcGisFeature[]> {
     const url = `${this.queryUrl}?${params.toString()}`;
 
     let response: Response;
@@ -138,24 +179,21 @@ export class LinzGeocoder implements Geocoder {
     if (body.error) {
       throw new GeocoderUnavailableError();
     }
+    return body.features ?? [];
+  }
 
-    const unique = new Map<string, RawCandidate>();
-    for (const feature of body.features ?? []) {
-      const addressText = feature.attributes?.full_address;
-      const x = feature.geometry?.x;
-      const y = feature.geometry?.y;
-      if (typeof addressText !== 'string' || addressText.trim().length === 0) continue;
-      if (typeof x !== 'number' || typeof y !== 'number') continue;
-      if (!isInNewZealand(y, x)) continue;
-
-      const candidate: RawCandidate = {
-        address: addressText.trim(),
-        location: { lat: y, lon: x },
-        addressId: feature.attributes?.address_id,
-      };
-      unique.set(candidateKey(candidate), candidate);
-    }
-    return [...unique.values()];
+  private candidateFromFeature(feature: ArcGisFeature): RawCandidate | null {
+    const addressText = feature.attributes?.full_address;
+    const x = feature.geometry?.x;
+    const y = feature.geometry?.y;
+    if (typeof addressText !== 'string' || addressText.trim().length === 0) return null;
+    if (typeof x !== 'number' || typeof y !== 'number') return null;
+    if (!isInNewZealand(y, x)) return null;
+    return {
+      address: addressText.trim(),
+      location: { lat: y, lon: x },
+      addressId: feature.attributes?.address_id,
+    };
   }
 
   private resolve(normalized: NormalizedAddress, candidates: RawCandidate[]): GeocodeResult {

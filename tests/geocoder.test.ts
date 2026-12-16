@@ -207,6 +207,34 @@ describe('LINZ address provider', () => {
       providerError.geocode('1 Queen Street, Auckland Central, Auckland'),
     ).rejects.toBeInstanceOf(GeocoderUnavailableError);
   });
+
+  it('reverse-geocodes the nearest nearby address for current location', async () => {
+    const { fetchImpl, calls } = fakeFetch(() => ({
+      body: {
+        features: [
+          feature('16/1 Queen Street, Auckland Central, Auckland', -36.843354, 174.766394, 2),
+          feature('1 Queen Street, Auckland Central, Auckland', -36.843387, 174.766421, 1),
+        ],
+      },
+    }));
+    const geocoder = new LinzGeocoder({ queryUrl, fetchImpl });
+    const address = await geocoder.reverseGeocode({ lat: -36.843387, lon: 174.766421 });
+
+    expect(address).toBe('1 Queen Street, Auckland Central, Auckland');
+    const query = calls[0]!;
+    expect(query.searchParams.get('geometry')).toBe('174.766421,-36.843387');
+    expect(query.searchParams.get('distance')).toBe('100');
+    expect(query.searchParams.get('units')).toBe('esriSRUnit_Meter');
+    expect(query.searchParams.get('outFields')).toContain('full_address');
+  });
+
+  it('returns null when no address is close enough', async () => {
+    const geocoder = new LinzGeocoder({
+      queryUrl,
+      fetchImpl: fakeFetch(() => ({ body: { features: [] } })).fetchImpl,
+    });
+    await expect(geocoder.reverseGeocode({ lat: -36.843387, lon: 174.766421 })).resolves.toBeNull();
+  });
 });
 
 describe('geocoder cache', () => {

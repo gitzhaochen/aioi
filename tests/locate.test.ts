@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GeocoderUnavailableError } from '@/lib/domain/errors';
 import { createLocateService } from '@/lib/domain/locate';
-import type { GeocodeResult, Geocoder } from '@/lib/geocoding/types';
+import type { GeocodeResult, Geocoder, ReverseGeocoder } from '@/lib/geocoding/types';
 import { loadTestDataset, StaticGeocoder, testNow } from './helpers';
 
 const dataset = loadTestDataset();
@@ -16,6 +16,16 @@ function serviceWith(result: GeocodeResult | Error | Geocoder, now = testNow) {
   return createLocateService({
     dataset,
     geocoder,
+    tieBreak: 'area',
+    now: () => now,
+  });
+}
+
+function serviceWithReverse(reverse: ReverseGeocoder | undefined, now = testNow) {
+  return createLocateService({
+    dataset,
+    geocoder: new StaticGeocoder({ status: 'NOT_FOUND' }),
+    reverseGeocoder: reverse,
     tieBreak: 'area',
     now: () => now,
   });
@@ -172,5 +182,42 @@ describe('locate service', () => {
       lat: -36.84,
       lon: 174.76,
     });
+  });
+
+  it('locates exact current-location coordinates and uses the reverse address for display', async () => {
+    const reverse: ReverseGeocoder = {
+      reverseGeocode: async () => '1 Queen Street, Auckland Central, Auckland',
+    };
+    const result = await serviceWithReverse(reverse).locateAt({
+      lat: -36.843387,
+      lon: 174.766421,
+    });
+
+    expect(result.body.outcome).toBe('MATCHED');
+    expect(result.body.address).toEqual({
+      input: 'Current location',
+      status: 'MATCHED',
+      matched: '1 Queen Street, Auckland Central, Auckland',
+      confidence: 1,
+    });
+    expect(result.body.location).toEqual({ lat: -36.843387, lon: 174.766421 });
+    expect(result.body.zone).toEqual({ status: 'MATCHED', id: 'CEN', name: 'Central Auckland' });
+    expect(result.body.repairers.map((repairer) => repairer.id)).toEqual(['R005', 'R008', 'R006']);
+  });
+
+  it('still matches current-location coordinates if reverse geocoding fails', async () => {
+    const reverse: ReverseGeocoder = {
+      reverseGeocode: async () => {
+        throw new GeocoderUnavailableError();
+      },
+    };
+    const result = await serviceWithReverse(reverse).locateAt({
+      lat: -36.843387,
+      lon: 174.766421,
+    });
+    expect(result.body.outcome).toBe('MATCHED');
+    expect(result.body.address.matched).toBe('Current location');
+    expect(result.body.zone?.id).toBe('CEN');
+    expect(result.body.repairers).toHaveLength(3);
   });
 });

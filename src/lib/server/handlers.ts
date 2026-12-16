@@ -8,8 +8,13 @@ import {
   ValidationError,
 } from '../domain/errors';
 import { countIssuesBySeverity } from '../domain/dataset';
-import { validateAddressInput, validateSuggestionQuery } from '../domain/address';
+import {
+  validateAddressInput,
+  validateLocationInput,
+  validateSuggestionQuery,
+} from '../domain/address';
 import { isRecord } from '../domain/guards';
+import type { LocateResult } from '../domain/locate';
 import type { ApiRuntime } from './runtime';
 import { getRuntime } from './runtime';
 import { apiSecurityHeaders, corsHeaders, decideOrigin, getClientIp } from './cors';
@@ -84,7 +89,7 @@ async function readLimitedText(request: Request, maxBytes: number): Promise<stri
   return new TextDecoder().decode(combined);
 }
 
-async function readSingleFieldJson(request: Request, field: string): Promise<unknown> {
+async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
   const contentType = (request.headers.get('content-type') ?? '')
     .split(';')[0]
     ?.trim()
@@ -103,6 +108,11 @@ async function readSingleFieldJson(request: Request, field: string): Promise<unk
   if (!isRecord(parsed)) {
     throw new AppError('INVALID_REQUEST', 'Request body must be a JSON object.', 400);
   }
+  return parsed;
+}
+
+async function readSingleFieldJson(request: Request, field: string): Promise<unknown> {
+  const parsed = await readJsonObject(request);
   if (Object.keys(parsed).some((key) => key !== field)) {
     throw new AppError('INVALID_REQUEST', `Only the "${field}" field is accepted.`, 400);
   }
@@ -191,12 +201,6 @@ export async function handleLocateRequest(
       );
     }
 
-    const parsedAddress = await readSingleFieldJson(request, 'address');
-    const validation = validateAddressInput(parsedAddress);
-    if (!validation.ok) {
-      throw new ValidationError(validation.code, validation.message);
-    }
-
     if (!runtime.service) {
       throw new AppError(
         'SERVICE_UNAVAILABLE',
@@ -205,7 +209,31 @@ export async function handleLocateRequest(
       );
     }
 
-    const result = await runtime.service.locate(validation.value);
+    const parsed = await readJsonObject(request);
+    const keys = Object.keys(parsed);
+    if (keys.some((key) => key !== 'address' && key !== 'location')) {
+      throw new AppError('INVALID_REQUEST', 'Only "address" or "location" is accepted.', 400);
+    }
+    const hasAddress = Object.prototype.hasOwnProperty.call(parsed, 'address');
+    const hasLocation = Object.prototype.hasOwnProperty.call(parsed, 'location');
+    if (hasAddress && hasLocation) {
+      throw new AppError('INVALID_REQUEST', 'Provide exactly one of "address" or "location".', 400);
+    }
+
+    let result: LocateResult;
+    if (hasLocation) {
+      const validation = validateLocationInput(parsed.location);
+      if (!validation.ok) {
+        throw new ValidationError(validation.code, validation.message);
+      }
+      result = await runtime.service.locateAt(validation.value);
+    } else {
+      const validation = validateAddressInput(parsed.address);
+      if (!validation.ok) {
+        throw new ValidationError(validation.code, validation.message);
+      }
+      result = await runtime.service.locate(validation.value);
+    }
     runtime.logger.info('locate_completed', {
       requestId,
       statusCode: 200,

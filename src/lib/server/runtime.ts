@@ -35,10 +35,12 @@ export function buildRuntime(env?: NodeJS.ProcessEnv): ApiRuntime {
 
   try {
     dataset = loadBundledDataset();
-    const geocoder = new CachingGeocoder(new LinzGeocoder({ queryUrl: config.geocoderQueryUrl }));
+    const linz = new LinzGeocoder({ queryUrl: config.geocoderQueryUrl });
+    const geocoder = new CachingGeocoder(linz);
     service = createLocateService({
       dataset,
       geocoder,
+      reverseGeocoder: linz,
       tieBreak: config.tieBreak,
       now,
     });

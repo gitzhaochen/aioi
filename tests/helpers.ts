@@ -3,7 +3,7 @@ import type { AddressSuggestionProvider } from '@/lib/address-suggestions/types'
 import type { Dataset } from '@/lib/domain/types';
 import { loadDatasetFromDirectory } from '@/lib/domain/dataset';
 import { createLocateService, type LocateService } from '@/lib/domain/locate';
-import type { GeocodeResult, Geocoder } from '@/lib/geocoding/types';
+import type { GeocodeResult, Geocoder, ReverseGeocoder } from '@/lib/geocoding/types';
 import type { ApiRuntime } from '@/lib/server/runtime';
 import { readConfig, type AppConfig } from '@/lib/server/config';
 import { Logger } from '@/lib/server/logger';
@@ -27,10 +27,20 @@ export class StaticGeocoder implements Geocoder {
   }
 }
 
+export class StaticReverseGeocoder implements ReverseGeocoder {
+  constructor(private readonly result: string | null | Error) {}
+
+  async reverseGeocode(): Promise<string | null> {
+    if (this.result instanceof Error) throw this.result;
+    return this.result;
+  }
+}
+
 export interface TestRuntimeOptions {
   dataset?: Dataset | null;
   datasetError?: Error | null;
   geocoder?: Geocoder;
+  reverseGeocoder?: ReverseGeocoder;
   config?: Partial<AppConfig>;
   rateLimiter?: RateLimiter;
   suggestionRateLimiter?: RateLimiter;
@@ -72,6 +82,7 @@ export function createTestRuntime(options: TestRuntimeOptions = {}): TestRuntime
       : createLocateService({
           dataset,
           geocoder,
+          reverseGeocoder: options.reverseGeocoder,
           tieBreak: config.tieBreak,
           now: () => now,
         });

@@ -29,3 +29,12 @@ export type GeocodeResult =
 export interface Geocoder {
   geocode(address: string): Promise<GeocodeResult>;
 }
+
+export interface ReverseGeocoder {
+  /**
+   * Return a nearby street address for display, or null when the supplied
+   * point has no close address. The exact supplied coordinates still drive
+   * zone and repairer matching.
+   */
+  reverseGeocode(location: LatLon): Promise<string | null>;
+}

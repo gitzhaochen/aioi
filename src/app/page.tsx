@@ -49,7 +49,10 @@ export default function HomePage() {
           </a>
           ). Service zones and repairer data are supplied reference data.
         </p>
-        <p>This service does not save addresses to a database or application log.</p>
+        <p>
+          This service does not save addresses or current-location coordinates to a database or
+          application log.
+        </p>
       </footer>
     </main>
   );

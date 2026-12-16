@@ -165,27 +165,6 @@ h3 {
   margin: 0;
 }
 
-.text-button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-strong);
-  cursor: pointer;
-  font-size: 0.9rem;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.text-button:hover {
-  color: var(--ink);
-}
-
-.text-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
 .field {
   margin-bottom: 1.1rem;
 }
@@ -224,6 +203,44 @@ input[type='text']:focus-visible {
 
 input[type='text'][aria-invalid='true'] {
   border-color: var(--danger);
+}
+
+.address-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.address-row .autocomplete {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.location-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #aabbb8;
+  border-radius: 0.7rem;
+  background: #fff;
+  color: var(--accent-strong);
+  cursor: pointer;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.location-button:hover:not(:disabled) {
+  background: #f4f8f7;
+}
+
+.location-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .autocomplete {
@@ -361,7 +378,7 @@ input[type='text'][aria-invalid='true'] {
 
 .primary-button:focus-visible,
 .secondary-button:focus-visible,
-.text-button:focus-visible,
+.location-button:focus-visible,
 .candidate-button:focus-visible {
   outline: 3px solid rgba(15, 118, 110, 0.35);
   outline-offset: 3px;

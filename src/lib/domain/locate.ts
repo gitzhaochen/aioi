@@ -1,14 +1,15 @@
 import type { LocateBody, LocateCandidate, LocateMeta, LocateOutcome } from '../api-types';
-import type { Geocoder } from '../geocoding/types';
+import type { Geocoder, ReverseGeocoder } from '../geocoding/types';
 import { nzDateString } from './dates';
 import { rankRepairers } from './repairers';
 import { roundTo } from './geo';
 import { selectZone } from './zones';
-import type { Dataset, ZoneTieBreak } from './types';
+import type { Dataset, LatLon, ZoneTieBreak } from './types';
 
 export interface LocateServiceOptions {
   dataset: Dataset;
   geocoder: Geocoder;
+  reverseGeocoder?: ReverseGeocoder;
   tieBreak: ZoneTieBreak;
   now?: () => Date;
 }
@@ -20,6 +21,7 @@ export interface LocateResult {
 
 export interface LocateService {
   locate(input: string): Promise<LocateResult>;
+  locateAt(location: LatLon): Promise<LocateResult>;
 }
 
 const roundLocation = (location: { lat: number; lon: number }): { lat: number; lon: number } => ({
@@ -29,7 +31,51 @@ const roundLocation = (location: { lat: number; lon: number }): { lat: number; l
 
 export function createLocateService(options: LocateServiceOptions): LocateService {
   const now = options.now ?? (() => new Date());
-  const { dataset, geocoder, tieBreak } = options;
+  const { dataset, geocoder, reverseGeocoder, tieBreak } = options;
+
+  function matchLocation(params: {
+    input: string;
+    matchedAddress: string;
+    confidence: number;
+    location: LatLon;
+    cacheHit: boolean;
+  }): LocateResult {
+    const selection = selectZone(dataset.zones, params.location, nzDateString(now()), tieBreak);
+    const outcome: LocateOutcome = selection.status;
+    const repairers =
+      selection.status === 'MATCHED' && selection.zone
+        ? rankRepairers(dataset.repairers, selection.zone.id, params.location, 3)
+        : [];
+
+    return {
+      body: {
+        outcome,
+        address: {
+          input: params.input,
+          status: 'MATCHED',
+          matched: params.matchedAddress,
+          confidence: roundTo(params.confidence, 3),
+        },
+        location: roundLocation(params.location),
+        zone: {
+          status: selection.status,
+          id: selection.zone?.id ?? null,
+          name: selection.zone?.name ?? null,
+        },
+        repairers: repairers.map(({ repairer, distanceKm }) => ({
+          id: repairer.id,
+          name: repairer.name,
+          distanceKm: roundTo(distanceKm, 2),
+        })),
+      },
+      meta: {
+        geocodeStatus: 'MATCHED',
+        cacheHit: params.cacheHit,
+        zoneId: selection.zone?.id ?? null,
+        repairerCount: repairers.length,
+      },
+    };
+  }
 
   return {
     async locate(input: string): Promise<LocateResult> {
@@ -110,41 +156,32 @@ export function createLocateService(options: LocateServiceOptions): LocateServic
         };
       }
 
-      const selection = selectZone(dataset.zones, geocoded.location, nzDateString(now()), tieBreak);
-      const outcome: LocateOutcome = selection.status;
-      const repairers =
-        selection.status === 'MATCHED' && selection.zone
-          ? rankRepairers(dataset.repairers, selection.zone.id, geocoded.location, 3)
-          : [];
+      return matchLocation({
+        input,
+        matchedAddress: geocoded.matchedAddress,
+        confidence: geocoded.confidence,
+        location: geocoded.location,
+        cacheHit,
+      });
+    },
 
-      return {
-        body: {
-          outcome,
-          address: {
-            input,
-            status: 'MATCHED',
-            matched: geocoded.matchedAddress,
-            confidence: roundTo(geocoded.confidence, 3),
-          },
-          location: roundLocation(geocoded.location),
-          zone: {
-            status: selection.status,
-            id: selection.zone?.id ?? null,
-            name: selection.zone?.name ?? null,
-          },
-          repairers: repairers.map(({ repairer, distanceKm }) => ({
-            id: repairer.id,
-            name: repairer.name,
-            distanceKm: roundTo(distanceKm, 2),
-          })),
-        },
-        meta: {
-          geocodeStatus: 'MATCHED',
-          cacheHit,
-          zoneId: selection.zone?.id ?? null,
-          repairerCount: repairers.length,
-        },
-      };
+    async locateAt(location: LatLon): Promise<LocateResult> {
+      let matchedAddress = 'Current location';
+      if (reverseGeocoder) {
+        try {
+          matchedAddress = (await reverseGeocoder.reverseGeocode(location)) ?? matchedAddress;
+        } catch {
+          // A display address is optional; the supplied coordinates still
+          // determine the zone and nearest repairers.
+        }
+      }
+      return matchLocation({
+        input: 'Current location',
+        matchedAddress,
+        confidence: 1,
+        location,
+        cacheHit: false,
+      });
     },
   };
 }

@@ -1,5 +1,10 @@
+import { isInNewZealand } from './geo';
+import type { LatLon } from './types';
+
 export type AddressValidationResult =
   { ok: true; value: string } | { ok: false; code: string; message: string };
+export type LocationValidationResult =
+  { ok: true; value: LatLon } | { ok: false; code: string; message: string };
 
 const MAX_ADDRESS_LENGTH = 200;
 const MIN_SUGGESTION_QUERY_LENGTH = 3;
@@ -60,4 +65,48 @@ export function validateSuggestionQuery(raw: unknown): AddressValidationResult {
     };
   }
   return base;
+}
+
+/** Validate the coordinate payload used by "use current location". */
+export function validateLocationInput(raw: unknown): LocationValidationResult {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return {
+      ok: false,
+      code: 'INVALID_LOCATION',
+      message: 'Location must contain numeric lat and lon.',
+    };
+  }
+  const location = raw as Record<string, unknown>;
+  if (Object.keys(location).some((key) => key !== 'lat' && key !== 'lon')) {
+    return {
+      ok: false,
+      code: 'INVALID_LOCATION',
+      message: 'Location must contain only lat and lon.',
+    };
+  }
+  const { lat, lon } = location;
+  if (
+    typeof lat !== 'number' ||
+    typeof lon !== 'number' ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return {
+      ok: false,
+      code: 'INVALID_LOCATION',
+      message: 'Location must contain valid latitude and longitude.',
+    };
+  }
+  if (!isInNewZealand(lat, lon)) {
+    return {
+      ok: false,
+      code: 'OUTSIDE_NEW_ZEALAND',
+      message: 'Your current location is outside New Zealand. Enter a New Zealand street address.',
+    };
+  }
+  return { ok: true, value: { lat, lon } };
 }

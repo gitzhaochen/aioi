@@ -8,7 +8,7 @@ import {
   handleLocateRequest,
 } from '@/lib/server/handlers';
 import { TokenBucketRateLimiter } from '@/lib/server/rate-limiter';
-import { createTestRuntime, StaticGeocoder, testNow } from './helpers';
+import { createTestRuntime, StaticGeocoder, StaticReverseGeocoder, testNow } from './helpers';
 
 const queen: GeocodeResult = {
   status: 'MATCHED',
@@ -201,6 +201,85 @@ describe('locate endpoint', () => {
       runtime,
     );
     expect(html.status).toBe(400);
+  });
+
+  it('locates from browser coordinates and uses the reverse address for display', async () => {
+    const { runtime, logs } = createTestRuntime({
+      geocoder: new StaticGeocoder(new Error('address geocoding must not run')),
+      reverseGeocoder: new StaticReverseGeocoder('1 Queen Street, Auckland Central, Auckland'),
+    });
+    const response = await handleLocateRequest(
+      apiRequest('/v1/locate', {
+        body: { location: { lat: -36.843387, lon: 174.766421 } },
+      }),
+      runtime,
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      outcome: string;
+      address: { input: string; matched: string; status: string };
+      location: { lat: number; lon: number };
+      zone: { id: string };
+      repairers: Array<{ id: string }>;
+    };
+    expect(body.outcome).toBe('MATCHED');
+    expect(body.address).toMatchObject({
+      input: 'Current location',
+      status: 'MATCHED',
+      matched: '1 Queen Street, Auckland Central, Auckland',
+    });
+    expect(body.location).toEqual({ lat: -36.843387, lon: 174.766421 });
+    expect(body.zone.id).toBe('CEN');
+    expect(body.repairers.map((repairer) => repairer.id)).toEqual(['R005', 'R008', 'R006']);
+
+    const combinedLogs = logs.join('\n');
+    expect(combinedLogs).not.toContain('1 Queen Street');
+    expect(combinedLogs).not.toContain('-36.843');
+    expect(combinedLogs).not.toContain(CLIENT_IP);
+  });
+
+  it('rejects malformed and outside-New-Zealand location payloads', async () => {
+    const { runtime } = createTestRuntime({
+      reverseGeocoder: new StaticReverseGeocoder('1 Queen Street, Auckland Central, Auckland'),
+    });
+
+    const outside = await handleLocateRequest(
+      apiRequest('/v1/locate', { body: { location: { lat: 0, lon: 0 } } }),
+      runtime,
+    );
+    expect(outside.status).toBe(400);
+    expect(((await outside.json()) as { error: { code: string } }).error.code).toBe(
+      'OUTSIDE_NEW_ZEALAND',
+    );
+
+    const invalid = await handleLocateRequest(
+      apiRequest('/v1/locate', { body: { location: { lat: 91, lon: 174 } } }),
+      runtime,
+    );
+    expect(invalid.status).toBe(400);
+    expect(((await invalid.json()) as { error: { code: string } }).error.code).toBe(
+      'INVALID_LOCATION',
+    );
+
+    const extraLocationField = await handleLocateRequest(
+      apiRequest('/v1/locate', {
+        body: { location: { lat: -36.84, lon: 174.76, altitude: 12 } },
+      }),
+      runtime,
+    );
+    expect(extraLocationField.status).toBe(400);
+
+    const both = await handleLocateRequest(
+      apiRequest('/v1/locate', {
+        body: {
+          address: '1 Queen Street, Auckland',
+          location: { lat: -36.84, lon: 174.76 },
+        },
+      }),
+      runtime,
+    );
+    expect(both.status).toBe(400);
+    expect(((await both.json()) as { error: { code: string } }).error.code).toBe('INVALID_REQUEST');
   });
 
   it('rejects cross-origin calls and returns CORS headers only for allowed origins', async () => {

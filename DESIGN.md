@@ -17,7 +17,8 @@ SSR). The repo supplies the app, tests and [`amplify.yml`](amplify.yml); no cust
 Gateway/CDK remains (the earlier `ap-southeast-6` stack is in Git history). No database, VPC or
 container. Data files are bundled at build time. The optional `/v1/address-suggestions` route calls
 Google Places API (New) server-side; its key never enters the browser and no Google JS or CSP change
-is needed.
+is needed. "Use current location" uses browser geolocation; `/v1/locate` matches those exact
+coordinates and uses LINZ only for a display address.
 
 Outcomes are `MATCHED`, `OUTSIDE`, `MANUAL_REFERRAL`, `ADDRESS_NOT_FOUND`, `ADDRESS_AMBIGUOUS`;
 invalid input is 4xx, limits 429, provider failures 503; candidates appear only on ambiguity.
@@ -99,13 +100,13 @@ API Gateway throttle is gone; per-IP buckets cannot stop distributed/static abus
 
 ## Threat model (top five)
 
-| Threat                              | Mitigation                                                                                                                                                                                                                  |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| XSS via reference data or input     | Strip markup/control characters; React/JSON encoding; `nosniff`; nonce CSP and no-store documents; no HTML rendering; tests.                                                                                                |
-| Abuse / DoS / cost exhaustion       | Per-IP buckets on pages, locate and suggestions; 4 KB cap; provider timeouts; caches; Amplify/CloudFront DDoS protection. Residual: no global throttle; distributed/static abuse needs WAF; paid calls need a Cloud quota.  |
-| Misrouting via geocode or geometry  | Exact-only confirmation with candidates; NZ-only provider; active/validity filtering; priority/tie-break; quarantine; tests.                                                                                                |
-| Personal-information leakage        | No address/coordinates/IP in app logs; redaction; no database; in-memory cache. Partial address queries go to Google when suggestions are enabled; not cached. Amplify logs have no configured retention; hosted in Sydney. |
-| Secret, IAM or injection compromise | No secrets in repo; browser map key restricted; Places key is server-only and inlined in the server bundle; no custom IAM role (Amplify-managed); fixed provider URL; no SQL.                                               |
+| Threat                              | Mitigation                                                                                                                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| XSS via reference data or input     | Strip markup/control characters; React/JSON encoding; `nosniff`; nonce CSP and no-store documents; no HTML rendering; tests.                                                                                                                                       |
+| Abuse / DoS / cost exhaustion       | Per-IP buckets on pages, locate and suggestions; 4 KB cap; provider timeouts; caches; Amplify/CloudFront DDoS protection. Residual: no global throttle; distributed/static abuse needs WAF; paid calls need a Cloud quota.                                         |
+| Misrouting via geocode or geometry  | Exact-only confirmation with candidates; NZ-only provider; active/validity filtering; priority/tie-break; quarantine; tests.                                                                                                                                       |
+| Personal-information leakage        | No address/coordinates/IP in app logs; redaction; no database; in-memory cache. Partial address queries go to Google, and current-location coordinates to LINZ for display, when enabled; not cached. Amplify logs have no configured retention; hosted in Sydney. |
+| Secret, IAM or injection compromise | No secrets in repo; browser map key restricted; Places key is server-only and inlined in the server bundle; no custom IAM role (Amplify-managed); fixed provider URL; no SQL.                                                                                      |
 
 ## Before production at an insurer
 

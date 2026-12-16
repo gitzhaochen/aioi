@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { AddressSuggestion, LocateResponse } from '@/lib/api-types';
+import { isInNewZealand } from '@/lib/domain/geo';
 
 interface LocatorProps {
   googleMapsEmbedApiKey: string | null;
@@ -10,11 +11,10 @@ interface LocatorProps {
 
 type ViewState =
   | { kind: 'idle' }
-  | { kind: 'loading' }
+  | { kind: 'loading'; source: 'address' | 'location' }
   | { kind: 'result'; data: LocateResponse }
   | { kind: 'error'; message: string; retryable: boolean };
 
-const EXAMPLE_ADDRESS = '1 Queen Street, Auckland Central, Auckland 1010';
 const MAX_ADDRESS_LENGTH = 200;
 const MIN_SUGGESTION_QUERY_LENGTH = 3;
 const SUGGESTION_DEBOUNCE_MS = 300;
@@ -22,6 +22,7 @@ const SUGGESTION_BLUR_CLOSE_MS = 150;
 const SUGGESTION_LIST_ID = 'address-suggestions';
 
 type SuggestionStatus = 'idle' | 'loading' | 'ready' | 'error';
+type LocatePayload = { address: string } | { location: { lat: number; lon: number } };
 
 function suggestionOptionId(index: number): string {
   return `address-suggestion-${index}`;
@@ -61,6 +62,37 @@ function validateClientAddress(raw: string): string | null {
   if (/[<>]/.test(value)) return 'Address must not contain angle brackets.';
   if (!/\p{L}/u.test(value)) return 'Enter a valid street address.';
   return null;
+}
+
+function requestCurrentPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new Error('Geolocation is not supported.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 10_000,
+      maximumAge: 60_000,
+    });
+  });
+}
+
+function geolocationErrorMessage(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? (error as { code?: unknown }).code
+      : null;
+  if (code === 1) {
+    return 'Location access was denied. Allow location access or enter the address manually.';
+  }
+  if (code === 2) {
+    return 'Your current location could not be determined. Please enter the address manually.';
+  }
+  if (code === 3) {
+    return 'Finding your location took too long. Please try again or enter the address manually.';
+  }
+  return 'Your current location is unavailable. Please enter the address manually.';
 }
 
 function formatDistance(distanceKm: number): string {
@@ -151,8 +183,11 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const [suggestionStatus, setSuggestionStatus] = useState<SuggestionStatus>('idle');
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sequenceRef = useRef(0);
+  const lastLocationRequestRef = useRef<{ lat: number; lon: number } | null>(null);
   const suggestionAbortRef = useRef<AbortController | null>(null);
   const suggestionSequenceRef = useRef(0);
   const suggestionTimerRef = useRef<number | null>(null);
@@ -161,6 +196,7 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
   const resultHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const loading = state.kind === 'loading';
+  const busy = loading || locating;
   const showSuggestions = placeAutocompleteEnabled && suggestionsOpen && suggestions.length > 0;
   const suggestionStatusText = !placeAutocompleteEnabled
     ? null
@@ -313,6 +349,8 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
   function handleAddressChange(value: string): void {
     setInput(value);
     if (fieldError) setFieldError(null);
+    if (locationError) setLocationError(null);
+    lastLocationRequestRef.current = null;
     scheduleSuggestions(value);
   }
 
@@ -320,6 +358,8 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
     closeSuggestionList();
     setInput(suggestion.label);
     setFieldError(null);
+    setLocationError(null);
+    lastLocationRequestRef.current = null;
     inputRef.current?.focus();
   }
 
@@ -359,18 +399,14 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
     }, SUGGESTION_BLUR_CLOSE_MS);
   }
 
-  async function runLocate(address: string): Promise<void> {
+  async function executeLocate(
+    payload: LocatePayload,
+    source: 'address' | 'location',
+  ): Promise<void> {
     closeSuggestionList();
-    const validation = validateClientAddress(address);
-    if (validation) {
-      setFieldError(validation);
-      setState({ kind: 'idle' });
-      inputRef.current?.focus();
-      return;
-    }
-
     setFieldError(null);
-    setState({ kind: 'loading' });
+    setLocationError(null);
+    setState({ kind: 'loading', source });
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -383,25 +419,25 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
       const response = await fetch('/v1/locate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address: address.trim() }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
 
-      let payload: unknown = null;
+      let responsePayload: unknown = null;
       try {
-        payload = await response.json();
+        responsePayload = await response.json();
       } catch {
-        payload = null;
+        responsePayload = null;
       }
       if (sequence !== sequenceRef.current) return;
 
       if (!response.ok) {
         const message =
-          typeof payload === 'object' &&
-          payload !== null &&
-          'error' in payload &&
-          typeof (payload as { error?: { message?: unknown } }).error?.message === 'string'
-            ? (payload as { error: { message: string } }).error.message
+          typeof responsePayload === 'object' &&
+          responsePayload !== null &&
+          'error' in responsePayload &&
+          typeof (responsePayload as { error?: { message?: unknown } }).error?.message === 'string'
+            ? (responsePayload as { error: { message: string } }).error.message
             : 'The service could not complete that check. Please try again.';
         setState({
           kind: 'error',
@@ -415,10 +451,10 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
       }
 
       if (
-        payload === null ||
-        typeof payload !== 'object' ||
-        !('outcome' in payload) ||
-        !('address' in payload)
+        responsePayload === null ||
+        typeof responsePayload !== 'object' ||
+        !('outcome' in responsePayload) ||
+        !('address' in responsePayload)
       ) {
         setState({
           kind: 'error',
@@ -428,7 +464,11 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
         return;
       }
 
-      setState({ kind: 'result', data: payload as LocateResponse });
+      const data = responsePayload as LocateResponse;
+      setState({ kind: 'result', data });
+      if (source === 'location') {
+        setInput(data.address.matched ?? data.address.input);
+      }
     } catch (error) {
       if (sequence !== sequenceRef.current) return;
       const aborted = error instanceof DOMException && error.name === 'AbortError';
@@ -444,17 +484,64 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
     }
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (loading) return;
-    void runLocate(input);
+  async function runLocate(address: string): Promise<void> {
+    closeSuggestionList();
+    const validation = validateClientAddress(address);
+    if (validation) {
+      setFieldError(validation);
+      setState({ kind: 'idle' });
+      inputRef.current?.focus();
+      return;
+    }
+    lastLocationRequestRef.current = null;
+    await executeLocate({ address: address.trim() }, 'address');
   }
 
-  function useExample(): void {
+  async function locateCurrentPosition(location: { lat: number; lon: number }): Promise<void> {
+    lastLocationRequestRef.current = location;
+    await executeLocate({ location }, 'location');
+  }
+
+  async function handleUseCurrentLocation(): Promise<void> {
+    if (busy) return;
     closeSuggestionList();
-    setInput(EXAMPLE_ADDRESS);
     setFieldError(null);
-    inputRef.current?.focus();
+    setLocationError(null);
+    lastLocationRequestRef.current = null;
+    setLocating(true);
+
+    let position: GeolocationPosition;
+    try {
+      position = await requestCurrentPosition();
+    } catch (error) {
+      setLocating(false);
+      setLocationError(geolocationErrorMessage(error));
+      inputRef.current?.focus();
+      return;
+    }
+    setLocating(false);
+
+    const { latitude, longitude } = position.coords;
+    if (!isInNewZealand(latitude, longitude)) {
+      setLocationError(
+        'Your current location is outside New Zealand. Enter a New Zealand street address.',
+      );
+      inputRef.current?.focus();
+      return;
+    }
+
+    setInput('Current location');
+    await locateCurrentPosition({ lat: latitude, lon: longitude });
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (busy) return;
+    if (input === 'Current location' && lastLocationRequestRef.current) {
+      void executeLocate({ location: lastLocationRequestRef.current }, 'location');
+      return;
+    }
+    void runLocate(input);
   }
 
   function chooseCandidate(address: string): void {
@@ -464,7 +551,12 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
   }
 
   function retry(): void {
-    void runLocate(input);
+    const location = lastLocationRequestRef.current;
+    if (location) {
+      void executeLocate({ location }, 'location');
+    } else {
+      void runLocate(input);
+    }
   }
 
   return (
@@ -472,9 +564,6 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
       <div className="card form-card">
         <div className="card-heading-row">
           <h2 id="locator-title">Incident address</h2>
-          <button type="button" className="text-button" onClick={useExample} disabled={loading}>
-            Use example address
-          </button>
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
@@ -485,52 +574,86 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
                 ? 'Start typing to choose a Google address suggestion, or enter the full address. Include the street number, street, suburb and city.'
                 : 'Include the street number, street, suburb and city where possible, for example 1 Queen Street, Auckland Central, Auckland 1010.'}
             </p>
-            <div className="autocomplete">
-              <input
-                ref={inputRef}
-                id="address"
-                name="address"
-                type="text"
-                role={placeAutocompleteEnabled ? 'combobox' : undefined}
-                autoComplete={placeAutocompleteEnabled ? 'off' : 'street-address'}
-                aria-autocomplete={placeAutocompleteEnabled ? 'list' : undefined}
-                aria-haspopup={placeAutocompleteEnabled ? 'listbox' : undefined}
-                aria-expanded={placeAutocompleteEnabled ? showSuggestions : undefined}
-                aria-controls={
-                  placeAutocompleteEnabled && showSuggestions ? SUGGESTION_LIST_ID : undefined
-                }
-                aria-activedescendant={
-                  placeAutocompleteEnabled && showSuggestions && activeSuggestion >= 0
-                    ? suggestionOptionId(activeSuggestion)
-                    : undefined
-                }
-                placeholder="Start typing a New Zealand address"
-                maxLength={MAX_ADDRESS_LENGTH}
-                value={input}
-                onChange={(event) => handleAddressChange(event.target.value)}
-                onKeyDown={placeAutocompleteEnabled ? handleAddressKeyDown : undefined}
-                onFocus={placeAutocompleteEnabled ? clearSuggestionBlurTimer : undefined}
-                onBlur={placeAutocompleteEnabled ? handleAddressBlur : undefined}
-                aria-invalid={fieldError ? 'true' : undefined}
-                aria-describedby={[
-                  'address-help',
-                  fieldError ? 'address-error' : null,
-                  placeAutocompleteEnabled ? 'address-suggestion-status' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                disabled={loading}
-                required
-              />
-              {showSuggestions ? (
-                <SuggestionList
-                  suggestions={suggestions}
-                  activeIndex={activeSuggestion}
-                  onActive={setActiveSuggestion}
-                  onSelect={selectSuggestion}
+            <div className="address-row">
+              <div className="autocomplete">
+                <input
+                  ref={inputRef}
+                  id="address"
+                  name="address"
+                  type="text"
+                  role={placeAutocompleteEnabled ? 'combobox' : undefined}
+                  autoComplete={placeAutocompleteEnabled ? 'off' : 'street-address'}
+                  aria-autocomplete={placeAutocompleteEnabled ? 'list' : undefined}
+                  aria-haspopup={placeAutocompleteEnabled ? 'listbox' : undefined}
+                  aria-expanded={placeAutocompleteEnabled ? showSuggestions : undefined}
+                  aria-controls={
+                    placeAutocompleteEnabled && showSuggestions ? SUGGESTION_LIST_ID : undefined
+                  }
+                  aria-activedescendant={
+                    placeAutocompleteEnabled && showSuggestions && activeSuggestion >= 0
+                      ? suggestionOptionId(activeSuggestion)
+                      : undefined
+                  }
+                  placeholder="Start typing a New Zealand address"
+                  maxLength={MAX_ADDRESS_LENGTH}
+                  value={input}
+                  onChange={(event) => handleAddressChange(event.target.value)}
+                  onKeyDown={placeAutocompleteEnabled ? handleAddressKeyDown : undefined}
+                  onFocus={placeAutocompleteEnabled ? clearSuggestionBlurTimer : undefined}
+                  onBlur={placeAutocompleteEnabled ? handleAddressBlur : undefined}
+                  aria-invalid={fieldError ? 'true' : undefined}
+                  aria-describedby={[
+                    'address-help',
+                    fieldError ? 'address-error' : null,
+                    placeAutocompleteEnabled ? 'address-suggestion-status' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  disabled={busy}
+                  required
                 />
-              ) : null}
+                {showSuggestions ? (
+                  <SuggestionList
+                    suggestions={suggestions}
+                    activeIndex={activeSuggestion}
+                    onActive={setActiveSuggestion}
+                    onSelect={selectSuggestion}
+                  />
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="location-button"
+                onClick={() => void handleUseCurrentLocation()}
+                disabled={busy}
+                aria-busy={locating || undefined}
+                aria-describedby={locationError ? 'location-error' : undefined}
+              >
+                {locating ? (
+                  <span className="spinner" aria-hidden="true" />
+                ) : (
+                  <svg
+                    aria-hidden="true"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <circle cx="12" cy="12" r="7" />
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                  </svg>
+                )}
+                {locating ? 'Locating…' : 'Use current location'}
+              </button>
             </div>
+            {locationError ? (
+              <p id="location-error" className="field-error location-error" role="alert">
+                {locationError}
+              </p>
+            ) : null}
             {placeAutocompleteEnabled ? (
               <p
                 id="address-suggestion-status"
@@ -548,11 +671,11 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
             ) : null}
           </div>
 
-          <button type="submit" className="primary-button" disabled={loading}>
-            {loading ? (
+          <button type="submit" className="primary-button" disabled={busy}>
+            {state.kind === 'loading' ? (
               <>
                 <span className="spinner" aria-hidden="true" />
-                Checking address…
+                {state.source === 'location' ? 'Checking location…' : 'Checking address…'}
               </>
             ) : (
               'Find repairers'
@@ -561,13 +684,21 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
         </form>
       </div>
 
-      <div className="results" aria-live="polite" aria-busy={loading}>
+      <div className="results" aria-live="polite" aria-busy={busy}>
         {state.kind === 'loading' ? (
           <div className="card state-card" role="status">
             <span className="spinner spinner-large" aria-hidden="true" />
             <div>
-              <h2>Checking that address…</h2>
-              <p>We are matching the address to New Zealand service zones.</p>
+              <h2>
+                {state.source === 'location'
+                  ? 'Checking your current location…'
+                  : 'Checking that address…'}
+              </h2>
+              <p>
+                {state.source === 'location'
+                  ? 'We are matching your location to New Zealand service zones.'
+                  : 'We are matching the address to New Zealand service zones.'}
+              </p>
             </div>
           </div>
         ) : null}
@@ -615,6 +746,7 @@ function Result({
 }) {
   const { address, location, zone, repairers, outcome } = data;
   const matched = address.status === 'MATCHED' && location !== null;
+  const inputWasLocation = address.input === 'Current location';
 
   if (outcome === 'ADDRESS_NOT_FOUND') {
     return (
@@ -665,7 +797,9 @@ function Result({
 
   const heading =
     outcome === 'MATCHED'
-      ? 'Repairers for this address'
+      ? inputWasLocation
+        ? 'Repairers for this location'
+        : 'Repairers for this address'
       : outcome === 'MANUAL_REFERRAL'
         ? 'Specialist referral needed'
         : 'Outside our repair service zones';
@@ -686,19 +820,20 @@ function Result({
 
         {outcome === 'MATCHED' && zone ? (
           <p>
-            This address is in <strong>{zone.name}</strong> <span className="pill">{zone.id}</span>.
+            {inputWasLocation ? 'This location' : 'This address'} is in <strong>{zone.name}</strong>{' '}
+            <span className="pill">{zone.id}</span>.
           </p>
         ) : null}
         {outcome === 'OUTSIDE' ? (
           <p>
-            This address is not in a current repair service zone. A claims handler will review the
-            claim.
+            {inputWasLocation ? 'This location' : 'This address'} is not in a current repair service
+            zone. A claims handler will review the claim.
           </p>
         ) : null}
         {outcome === 'MANUAL_REFERRAL' ? (
           <p>
-            This address is in an excluded precinct. Our specialist team will review it rather than
-            offering an automated repairer match.
+            {inputWasLocation ? 'This location' : 'This address'} is in an excluded precinct. Our
+            specialist team will review it rather than offering an automated repairer match.
           </p>
         ) : null}
       </div>
@@ -707,7 +842,7 @@ function Result({
         <>
           <dl className="facts">
             <div>
-              <dt>Matched address</dt>
+              <dt>{inputWasLocation ? 'Matched location' : 'Matched address'}</dt>
               <dd>{address.matched}</dd>
             </div>
             <div>
