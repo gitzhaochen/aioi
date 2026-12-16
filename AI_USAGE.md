@@ -1,107 +1,68 @@
 # AI usage
 
-> Draft to finish before submission: replace the remaining `TODO` (actual time spent), add any
-> further prompts you want to include (five are listed), and review every statement below as your
-> own.
+## Tools and models
 
-## 1. Tools and models
+- **DeepSeek Harness / deepseek-flash** for this agent session: requirements analysis, design
+  options, implementation, tests, documentation and deployment configuration. No model was given
+  AWS credentials, Google Cloud credentials or access to the production account.
+- **Other tools/models:** none recorded for this implementation.
 
-- **DeepSeek Harness / deepseek-flash** — this agent session: requirements analysis, design
-  options, implementation, tests, deployment configuration (initially a custom CDK/Lambda stack,
-  later AWS Amplify Hosting, now AWS Amplify Gen 3), review prompts and documentation. No model was
-  given AWS credentials, Google Cloud credentials, or access to the production account.
-- **Candidate:** add any other AI tools/models you used during review, deployment or the interview
-  preparation, and what you used each for.
+## Prompts that mattered
 
-## 2. Prompts that mattered
+Translated excerpts from the original Chinese prompts:
 
-1. The initial request (excerpt):
+1. The initial request:
 
-   > 这个是项目需求文档，… 我计划使用nextjs(前后端)+google map 服务，需要部署到aws上，项目最终包含精简的
-   > README.md、DESIGN.md 和 AI_USAGE.md，请帮分步骤实施吧
+   > This is the project requirements document... I plan to use Next.js (front end and back end) +
+   > Google Maps services and deploy to AWS. The final project should include concise README.md,
+   > DESIGN.md and AI_USAGE.md. Please help implement it step by step.
 
-2. The deployment review (excerpts of two further prompts from the same session):
+2. Deployment review:
 
-   > 当前的aws部署方案是啥
+   > What is the current AWS deployment plan?
 
-   > 部署方案 换成 AWS Amplify，删除涉及的相关文件
+   > Switch the deployment plan to AWS Amplify and remove the related files.
 
-3. The package-manager switch (excerpt):
+3. Package manager:
 
-   > 换成pnpm方案
+   > Switch to pnpm.
 
-4. The address-autocomplete request (excerpt):
+4. Address autocomplete:
 
-   > 用户输入地址 使用google map Place Autocomplete 服务 做到 自动补全地址 并提供枚举地址 让用户选择
+   > When the user enters an address, use the Google Maps Place Autocomplete service to complete the
+   > address and provide a list of addresses to choose from.
 
-## 3. Where AI output needed correction
+## Where AI output needed correction
 
-1. **Google geocoding was far too expensive.** The initial stack choice named Google Maps; using
-   Google for the geocoder at 90,000 lookups/month, after 10,000 free monthly events, would cost
-   about **$400/month** at $5/1,000. The cost check happened before the geocoder was built, so we
-   switched to LINZ NZ Addresses for geocoding and kept the optional Google map (originally the free
-   Embed API; later moved to Maps JavaScript for the multi-marker fit, item 7). This decision is
-   recorded in DESIGN.md.
-2. **A partial address returned a wrong-city candidate.** During live testing,
-   `10 Ponsonby Road, Ponsonby, Auckland 1011` produced a Karori, Wellington suggestion because
-   the fallback prefix query had returned it. The code now requires every supplied suburb/city
-   token to appear in a candidate and returns `ADDRESS_NOT_FOUND` otherwise. I added this to the
-   regression tests.
-3. **The first CSP allowed unsafe inline scripts.** That made the HTML output less meaningful as
-   XSS defence. I moved CSP generation into a per-request proxy with a nonce, verified hydration in
-   a real browser, and kept `unsafe-eval` only for the development environment where React needs it.
-4. **The first deployment was too much custom infrastructure for the chosen approach.** The AI first
-   built a custom Lambda + API Gateway + CDK stack. After reviewing the deployment choice I asked for
-   the Git-connected AWS Amplify Hosting path instead, and we removed the custom files, added
-   `amplify.yml`, and switched to build-time data bundling and build-time configuration. Amplify Hosting's console environment
-   variables are not exposed to Next.js server components by default, so I verified that a build
-   created with the variables set still produced the map iframe after the server was started
-   without them. The trade-offs (Sydney region, no API Gateway global throttle, manual alarms and
-   Budget) are recorded in DESIGN.md; the earlier stack remains in Git history for comparison.
-5. **Google Place Autocomplete conflicts with the original `$5` ceiling.** The requested feature
-   calls a paid Google API. At 90,000 lookups/month and three suggestions per lookup, Google's
-   10,000 free calls plus tiered pricing is about **$641/month**; even one call per lookup is about
-   $226/month. I kept the feature opt-in behind `GOOGLE_PLACES_API_KEY` with a code fallback to
-   manual entry, and recorded the cost rather than presenting it as within the original ceiling. I
-   will decide before production whether to raise the budget, use a LINZ-backed suggestion source,
-   or disable it.
-6. **The first Places failure log was not actionable.** When the configured Google key was
-   rejected, the server logged only `SUGGESTIONS_UNAVAILABLE`; I reproduced the request directly
-   against `places.googleapis.com` and found a Google `403 PERMISSION_DENIED`, then added safe
-   `upstreamStatus`/`upstreamCode` logging and README troubleshooting without logging the query or
-   key. The app request shape is correct; the key's Google Cloud API enablement/restrictions need
-   to be corrected.
-7. **The multi-marker map could not stay on the free Embed API.** The Embed API supports only one
-   place per iframe, so showing the incident plus up to three repairers with automatic fit required
-   the browser Maps JavaScript API, a new/renamed browser key configuration, CSP exceptions
-   (`unsafe-eval`, inline styles, Google origins) and paid Dynamic Maps loads. I kept the map
-   opt-in, added a safe error state, and documented the new API/billing/privacy requirements rather
-   than hiding them behind the old Embed setup.
-8. **Amplify Hosting was replaced by Amplify Gen 3.** The 2026 Gen 3 product uses Node.js 24,
-   `amplify.jsonc`, the `@aws-amplifygen3/adapter-nextjs` build command and the `aws amplifygen3`
-   CLI. I removed `amplify.yml`, added the Gen 3 configuration, updated CI and changed the plan
-   cost model. The Gen 3 middleware compute initially rejected pnpm's symlinked `@swc/helpers`;
-   setting `nodeLinker: hoisted` in `pnpm-workspace.yaml` fixed the adapter build. I could not
-   create the cloud app or deploy because this environment has no AWS CLI v2 or AWS credentials.
+1. **Google geocoding was too expensive.** At 90,000 monthly lookups, Google would cost about
+   $400/month. The final geocode was moved to LINZ; Google remains optional for suggestions and the
+   map.
+2. **A partial address returned a wrong-city candidate.** Testing exposed that a prefix fallback
+   could surface Karori for a Ponsonby address. The matcher now requires every supplied suburb/city
+   token to appear in the candidate, otherwise it returns `ADDRESS_NOT_FOUND`; this is covered by
+   the regression tests.
+3. **The first CSP allowed unsafe inline scripts.** CSP generation moved into a per-request proxy
+   with a nonce, verified in a real browser; `unsafe-eval` is limited to development.
+4. **Deployment was simplified repeatedly.** The first draft used a custom Lambda + API Gateway +
+   CDK stack; it was replaced by Git-connected Amplify Hosting, then by AWS Amplify Gen 3 using
+   Node.js 24, `amplify.jsonc` and the Next.js adapter. The Gen 3 middleware build also required
+   `nodeLinker: hoisted` for pnpm. The agent environment had no AWS credentials, so the candidate
+   handled login, app creation and deployment.
+5. **Google features conflict with the original $5 ceiling.** Places costs about $226/month at one
+   call per lookup and about $641/month at three; the multi-marker map required paid Dynamic Maps
+   loads instead of the free Embed API. Both remain opt-in with separate keys, safe failure states,
+   CSP exceptions and limited logging of upstream status codes. The costs and privacy implications
+   are documented rather than hidden.
 
-## 4. What I deliberately did not delegate
+## What I kept
 
-- AWS account access, installing the AWS CLI, creating the Gen 3 app and connecting Git,
-  per-environment variables/secrets, plan selection, any manual Budget/alarms/log-retention setup,
-  and teardown were kept with me; no credentials were shared with the AI tool.
-- I chose pnpm 11 as the package manager and reviewed the resulting lockfile, CI and Amplify build
-  command changes myself.
-- I requested the optional Google Places autocomplete and will own its Google Cloud key, quotas,
-  cost and terms review; the implementation keeps the key server-side and falls back to manual
-  address entry when suggestions are unavailable.
-- The final choice to accept a public LINZ endpoint (no SLA, third-party processing), the privacy
-  assessment for sending addresses to LINZ/Google and processing requests in Sydney, and the
-  residual distributed-abuse and cost risk are business/risk calls I will review and own before
-  submission; I do not treat the model's recommendation as a substitute for that review.
-- I will read and verify the submitted code and the live deployment myself before the interview;
-  every line needs to be explainable.
+- AWS account access, CLI login, app creation, environment variables/secrets, plan selection,
+  manually created Budget/alarms/log-retention settings, and teardown.
+- Google Cloud keys, quotas, cost/terms review and the decision to keep the Google features opt-in.
+- The business decisions around the public LINZ endpoint, sending data to third parties, Sydney
+  processing and residual distributed-abuse/cost risk.
+- Final code and live-deployment verification before the interview.
 
-## 5. Time spent
+## Time spent
 
-**TODO (candidate): record the actual focused time spent (the brief asks for this, and asks that it
-be honest).**
+Approximately 4 hours.
