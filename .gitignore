@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+build/
+coverage/
+cdk.out/
+*.tsbuildinfo
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# The supplied brief and raw data-pack originals are local reference material.
+# They are intentionally not committed; the app uses the unchanged copies in data/.
+/docs/
+
+# Editor / OS files
+.DS_Store
+.idea/
+.vscode/
+*.log
+AGENTS.md
+
+# CDK deployment metadata
+cdk.context.json

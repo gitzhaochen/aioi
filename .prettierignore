@@ -1,0 +1,9 @@
+node_modules
+.next
+cdk.out
+build
+coverage
+package-lock.json
+next-env.d.ts
+data
+docs
