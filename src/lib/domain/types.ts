@@ -30,6 +30,7 @@ export type RepairerStatus = 'ACTIVE' | 'SUSPENDED' | 'UNKNOWN';
 export interface Repairer {
   id: string;
   name: string;
+  phone?: string | null;
   zoneIds: string[];
   location: LatLon | null;
   status: RepairerStatus;

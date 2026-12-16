@@ -157,7 +157,7 @@ export function parseRepairers(csvText: string): ParsedRepairers {
       });
     }
 
-    const cell = (name: (typeof REQUIRED_COLUMNS)[number]): string => {
+    const cell = (name: string): string => {
       const index = columns.get(name);
       return index === undefined ? '' : (row[index] ?? '');
     };
@@ -215,6 +215,9 @@ export function parseRepairers(csvText: string): ParsedRepairers {
         action: `Falls back to the repairer id (${id}).`,
       });
     }
+
+    const sanitizedPhone = sanitizeDisplayText(cell('phone'), 40).value;
+    const phone = sanitizedPhone.length > 0 ? sanitizedPhone : null;
 
     const rawZones = cell('zone_ids');
     const zoneIds = normalizeZoneIdList(rawZones);
@@ -294,6 +297,7 @@ export function parseRepairers(csvText: string): ParsedRepairers {
     const repairer: Repairer = {
       id,
       name,
+      phone,
       zoneIds,
       location: parsedLocation.location,
       status,

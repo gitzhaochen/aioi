@@ -70,7 +70,8 @@ Set `GOOGLE_PLACES_API_KEY` in `.env.local` for server-side suggestions and
 `locate` outcomes are `MATCHED`, `OUTSIDE`, `MANUAL_REFERRAL`, `ADDRESS_NOT_FOUND` and
 `ADDRESS_AMBIGUOUS`. Domain outcomes return 200; invalid input 400/413/415; rate limits 429;
 provider/data failures 503. Requests are same-origin, JSON, CORS-restricted and rate-limited per
-client IP.
+client IP. Each recommended repairer includes its id, name, phone, weekly capacity, coordinates
+and distance.
 
 ```bash
 curl -sS https://aioi.amplify.app/v1/health

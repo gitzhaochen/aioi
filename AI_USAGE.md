@@ -32,6 +32,12 @@ Translated excerpts from the original Chinese prompts:
    > When the user enters an address, use the Google Maps Place Autocomplete service to complete the
    > address and provide a list of addresses to choose from.
 
+5. Front-end design revision:
+
+   > These are the new design files. Update the front end to match this design.
+
+   > For Google Maps, you can refer to the previous implementation rather than this design mock.
+
 ## Where AI output needed correction
 
 1. **Google geocoding was too expensive.** At 90,000 monthly lookups, Google would cost about

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AddressSuggestion, LocateResponse } from '@/lib/api-types';
 import { isInNewZealand } from '@/lib/domain/geo';
-import ResultMap from './ResultMap';
+import Icon from './Icon';
+import LocateResult from './LocateResult';
 
 interface LocatorProps {
   googleMapsApiKey: string | null;
@@ -56,7 +57,7 @@ function parseSuggestions(payload: unknown): AddressSuggestion[] | null {
 
 function validateClientAddress(raw: string): string | null {
   const value = raw.trim();
-  if (value.length === 0) return 'Enter a street address.';
+  if (value.length === 0) return 'Enter a New Zealand street address to check your service zone.';
   if (value.length > MAX_ADDRESS_LENGTH) {
     return `Address must be ${MAX_ADDRESS_LENGTH} characters or fewer.`;
   }
@@ -94,10 +95,6 @@ function geolocationErrorMessage(error: unknown): string {
     return 'Finding your location took too long. Please try again or enter the address manually.';
   }
   return 'Your current location is unavailable. Please enter the address manually.';
-}
-
-function formatDistance(distanceKm: number): string {
-  return `${distanceKm.toFixed(2)} km`;
 }
 
 function SuggestionList({
@@ -146,6 +143,80 @@ function SuggestionList({
           Google Maps
         </a>
       </p>
+    </div>
+  );
+}
+
+function IdleCard() {
+  return (
+    <div className="surface-card idle-card">
+      <span className="idle-icon" aria-hidden="true">
+        <Icon name="pin" size={22} />
+      </span>
+      <div>
+        <h2 className="idle-title">Start with the incident address</h2>
+        <p className="idle-text">
+          Enter a street address or use your current location. We&apos;ll confirm the service zone
+          and show up to three nearby approved repairers.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function LoadingCard({ source }: { source: 'address' | 'location' }) {
+  return (
+    <div className="surface-card state-card loading-card" role="status" aria-busy="true">
+      <div className="state-row">
+        <span className="spinner spinner-large" aria-hidden="true" />
+        <div>
+          <h2 className="state-title">
+            {source === 'location'
+              ? 'Checking your current location'
+              : 'Checking address and service zones'}
+          </h2>
+          <p className="state-text">
+            {source === 'location'
+              ? 'Matching your location to service zones and ranking nearby approved repairers…'
+              : 'Geocoding the New Zealand address and ranking nearby approved repairers…'}
+          </p>
+        </div>
+      </div>
+      <div className="skeleton-stack" aria-hidden="true">
+        <div className="skeleton-line skeleton-three-quarters" />
+        <div className="skeleton-line skeleton-half" />
+        <div className="skeleton-block" />
+        <div className="skeleton-block" />
+      </div>
+    </div>
+  );
+}
+
+function ErrorCard({
+  message,
+  retryable,
+  onRetry,
+}: {
+  message: string;
+  retryable: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="surface-card state-card" role="alert">
+      <div className="alert alert-error">
+        <Icon name="cloudOff" size={22} className="alert-icon" />
+        <div>
+          <h2 className="alert-title">Location service unavailable</h2>
+          <p className="alert-text">{message}</p>
+        </div>
+      </div>
+      {retryable ? (
+        <div className="state-actions">
+          <button type="button" className="button button-primary" onClick={onRetry}>
+            Retry lookup
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -327,6 +398,15 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
     if (locationError) setLocationError(null);
     lastLocationRequestRef.current = null;
     scheduleSuggestions(value);
+  }
+
+  function handleClearAddress(): void {
+    setInput('');
+    setFieldError(null);
+    setLocationError(null);
+    lastLocationRequestRef.current = null;
+    closeSuggestionList();
+    inputRef.current?.focus();
   }
 
   function selectSuggestion(suggestion: AddressSuggestion): void {
@@ -525,6 +605,14 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
     void runLocate(address);
   }
 
+  function tryAnotherAddress(): void {
+    setFieldError(null);
+    setLocationError(null);
+    closeSuggestionList();
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }
+
   function retry(): void {
     const location = lastLocationRequestRef.current;
     if (location) {
@@ -536,26 +624,44 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
 
   return (
     <section className="locator" aria-labelledby="locator-title">
-      <div className="card form-card">
-        <div className="card-heading-row">
-          <h2 id="locator-title">Incident address</h2>
+      <div className="surface-card lookup-card">
+        <div className="lookup-header">
+          <h2 id="locator-title" className="lookup-title">
+            Incident address
+          </h2>
+          <button
+            type="button"
+            className="button button-secondary button-compact"
+            onClick={() => void handleUseCurrentLocation()}
+            disabled={busy}
+            aria-busy={locating || undefined}
+            aria-describedby={locationError ? 'location-error' : undefined}
+          >
+            {locating ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="locate" size={16} />
+            )}
+            {locating ? 'Locating…' : 'Use current location'}
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate>
+        <form className="lookup-form" onSubmit={handleSubmit} noValidate>
           <div className="field">
-            <label htmlFor="address">Street address</label>
-            <p id="address-help" className="help">
-              {placeAutocompleteEnabled
-                ? 'Start typing to choose a Google address suggestion, or enter the full address. Include the street number, street, suburb and city.'
-                : 'Include the street number, street, suburb and city where possible, for example 1 Queen Street, Auckland Central, Auckland 1010.'}
-            </p>
-            <div className="address-row">
+            <label htmlFor="address" className="field-label">
+              New Zealand street address
+            </label>
+            <div className="field-row">
               <div className="autocomplete">
+                <span className="input-icon" aria-hidden="true">
+                  <Icon name="pin" size={20} />
+                </span>
                 <input
                   ref={inputRef}
                   id="address"
                   name="address"
                   type="text"
+                  className="address-input"
                   role={placeAutocompleteEnabled ? 'combobox' : undefined}
                   autoComplete={placeAutocompleteEnabled ? 'off' : 'street-address'}
                   aria-autocomplete={placeAutocompleteEnabled ? 'list' : undefined}
@@ -569,7 +675,7 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
                       ? suggestionOptionId(activeSuggestion)
                       : undefined
                   }
-                  placeholder="Start typing a New Zealand address"
+                  placeholder="e.g. 1 Queen Street, Auckland Central, Auckland 1010"
                   maxLength={MAX_ADDRESS_LENGTH}
                   value={input}
                   onChange={(event) => handleAddressChange(event.target.value)}
@@ -581,12 +687,23 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
                     'address-help',
                     fieldError ? 'address-error' : null,
                     placeAutocompleteEnabled ? 'address-suggestion-status' : null,
+                    locationError ? 'location-error' : null,
                   ]
                     .filter(Boolean)
                     .join(' ')}
                   disabled={busy}
                   required
                 />
+                {input.length > 0 ? (
+                  <button
+                    type="button"
+                    className="clear-button"
+                    aria-label="Clear street address"
+                    onClick={handleClearAddress}
+                  >
+                    <Icon name="close" size={18} />
+                  </button>
+                ) : null}
                 {showSuggestions ? (
                   <SuggestionList
                     suggestions={suggestions}
@@ -596,43 +713,29 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
                   />
                 ) : null}
               </div>
-              <button
-                type="button"
-                className="location-button"
-                onClick={() => void handleUseCurrentLocation()}
-                disabled={busy}
-                aria-busy={locating || undefined}
-                aria-describedby={locationError ? 'location-error' : undefined}
-              >
-                {locating ? (
+              <button type="submit" className="button button-primary lookup-submit" disabled={busy}>
+                {state.kind === 'loading' ? (
                   <span className="spinner" aria-hidden="true" />
                 ) : (
-                  <svg
-                    aria-hidden="true"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  >
-                    <circle cx="12" cy="12" r="7" />
-                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-                  </svg>
+                  <Icon name="search" size={20} />
                 )}
-                {locating ? 'Locating…' : 'Use current location'}
+                {state.kind === 'loading'
+                  ? state.source === 'location'
+                    ? 'Checking location…'
+                    : 'Checking address…'
+                  : 'Find approved repairers'}
               </button>
             </div>
-            {locationError ? (
-              <p id="location-error" className="field-error location-error" role="alert">
-                {locationError}
-              </p>
-            ) : null}
+
+            <p id="address-help" className="field-help">
+              {placeAutocompleteEnabled
+                ? 'Start typing to choose a Google address suggestion, or enter the full address. Include street number, street name, and suburb or city.'
+                : 'Include street number, street name, and suburb or city.'}
+            </p>
             {placeAutocompleteEnabled ? (
               <p
                 id="address-suggestion-status"
-                className="suggestion-status"
+                className="field-status"
                 role="status"
                 aria-live="polite"
               >
@@ -641,240 +744,46 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
             ) : null}
             {fieldError ? (
               <p id="address-error" className="field-error" role="alert">
+                <Icon name="error" size={16} />
                 {fieldError}
               </p>
             ) : null}
+            {locationError ? (
+              <p id="location-error" className="field-error" role="alert">
+                <Icon name="error" size={16} />
+                {locationError}
+              </p>
+            ) : null}
           </div>
-
-          <button type="submit" className="primary-button" disabled={busy}>
-            {state.kind === 'loading' ? (
-              <>
-                <span className="spinner" aria-hidden="true" />
-                {state.source === 'location' ? 'Checking location…' : 'Checking address…'}
-              </>
-            ) : (
-              'Find repairers'
-            )}
-          </button>
         </form>
       </div>
 
-      <div className="results" aria-live="polite" aria-busy={busy}>
-        {state.kind === 'loading' ? (
-          <div className="card state-card" role="status">
-            <span className="spinner spinner-large" aria-hidden="true" />
-            <div>
-              <h2>
-                {state.source === 'location'
-                  ? 'Checking your current location…'
-                  : 'Checking that address…'}
-              </h2>
-              <p>
-                {state.source === 'location'
-                  ? 'We are matching your location to New Zealand service zones.'
-                  : 'We are matching the address to New Zealand service zones.'}
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        {state.kind === 'error' ? (
-          <div className="card state-card state-error" role="alert">
-            <div>
-              <p className="state-kicker">Service unavailable</p>
-              <h2 ref={resultHeadingRef} tabIndex={-1} className="focus-heading">
-                We couldn&apos;t complete the address check
-              </h2>
-              <p>{state.message}</p>
-              {state.retryable ? (
-                <button type="button" className="secondary-button" onClick={retry}>
-                  Try again
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {state.kind === 'result' ? (
-          <Result
-            data={state.data}
-            headingRef={resultHeadingRef}
-            mapApiKey={googleMapsApiKey}
-            onChooseCandidate={chooseCandidate}
-          />
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
-function Result({
-  data,
-  headingRef,
-  mapApiKey,
-  onChooseCandidate,
-}: {
-  data: LocateResponse;
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
-  mapApiKey: string | null;
-  onChooseCandidate: (address: string) => void;
-}) {
-  const { address, location, zone, repairers, outcome } = data;
-  const matched = address.status === 'MATCHED' && location !== null;
-  const inputWasLocation = address.input === 'Current location';
-
-  if (outcome === 'ADDRESS_NOT_FOUND') {
-    return (
-      <div className="card state-card state-muted">
-        <div>
-          <p className="state-kicker">No match</p>
-          <h2 ref={headingRef} tabIndex={-1} className="focus-heading">
-            We couldn&apos;t find that address
-          </h2>
-          <p>
-            Check the street number, street, suburb and city, then try again. Only New Zealand
-            addresses can be matched.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (outcome === 'ADDRESS_AMBIGUOUS') {
-    return (
-      <div className="card state-card state-warning">
-        <div>
-          <p className="state-kicker">More than one match</p>
-          <h2 ref={headingRef} tabIndex={-1} className="focus-heading">
-            Which address did you mean?
-          </h2>
-          <p>Choose the address that matches where the incident happened.</p>
-          <ul className="candidate-list">
-            {(address.candidates ?? []).map((candidate) => (
-              <li key={`${candidate.address}-${candidate.location.lat}-${candidate.location.lon}`}>
-                <button
-                  type="button"
-                  className="candidate-button"
-                  onClick={() => onChooseCandidate(candidate.address)}
-                >
-                  <span>{candidate.address}</span>
-                  <span className="candidate-coords">
-                    {candidate.location.lat.toFixed(4)}, {candidate.location.lon.toFixed(4)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    );
-  }
-
-  const heading =
-    outcome === 'MATCHED'
-      ? inputWasLocation
-        ? 'Repairers for this location'
-        : 'Repairers for this address'
-      : outcome === 'MANUAL_REFERRAL'
-        ? 'Specialist referral needed'
-        : 'Outside our repair service zones';
-
-  return (
-    <div className="card state-card result-card">
-      <div className="result-header">
-        <p className="state-kicker">
-          {outcome === 'MATCHED'
-            ? 'Match found'
-            : outcome === 'MANUAL_REFERRAL'
-              ? 'Manual referral'
-              : 'No service zone'}
-        </p>
-        <h2 ref={headingRef} tabIndex={-1} className="focus-heading">
-          {heading}
+      <section
+        id="results-region"
+        className="results-region"
+        aria-live="polite"
+        aria-busy={busy}
+        aria-labelledby="results-heading"
+      >
+        <h2 id="results-heading" ref={resultHeadingRef} tabIndex={-1} className="sr-only">
+          Location matching results
         </h2>
 
-        {outcome === 'MATCHED' && zone ? (
-          <p>
-            {inputWasLocation ? 'This location' : 'This address'} is in <strong>{zone.name}</strong>{' '}
-            <span className="pill">{zone.id}</span>.
-          </p>
+        {state.kind === 'idle' ? <IdleCard /> : null}
+        {state.kind === 'loading' ? <LoadingCard source={state.source} /> : null}
+        {state.kind === 'error' ? (
+          <ErrorCard message={state.message} retryable={state.retryable} onRetry={retry} />
         ) : null}
-        {outcome === 'OUTSIDE' ? (
-          <p>
-            {inputWasLocation ? 'This location' : 'This address'} is not in a current repair service
-            zone. A claims handler will review the claim.
-          </p>
+        {state.kind === 'result' ? (
+          <LocateResult
+            key={state.data.requestId}
+            data={state.data}
+            mapApiKey={googleMapsApiKey}
+            onChooseCandidate={chooseCandidate}
+            onTryAnother={tryAnotherAddress}
+          />
         ) : null}
-        {outcome === 'MANUAL_REFERRAL' ? (
-          <p>
-            {inputWasLocation ? 'This location' : 'This address'} is in an excluded precinct. Our
-            specialist team will review it rather than offering an automated repairer match.
-          </p>
-        ) : null}
-      </div>
-
-      {matched ? (
-        <>
-          <dl className="facts">
-            <div>
-              <dt>{inputWasLocation ? 'Matched location' : 'Matched address'}</dt>
-              <dd>{address.matched}</dd>
-            </div>
-            <div>
-              <dt>Coordinates</dt>
-              <dd className="mono">
-                {location.lat.toFixed(5)}, {location.lon.toFixed(5)}
-              </dd>
-            </div>
-            <div>
-              <dt>Service zone</dt>
-              <dd>
-                {outcome === 'MATCHED' && zone
-                  ? `${zone.name} (${zone.id})`
-                  : outcome === 'MANUAL_REFERRAL'
-                    ? 'Excluded precinct — specialist team'
-                    : 'Outside service zones'}
-              </dd>
-            </div>
-          </dl>
-
-          {mapApiKey ? (
-            <ResultMap
-              apiKey={mapApiKey}
-              addressLabel={address.matched ?? address.input}
-              addressLocation={location}
-              repairers={repairers}
-            />
-          ) : null}
-        </>
-      ) : null}
-
-      {outcome === 'MATCHED' ? (
-        <section aria-labelledby="repairers-heading" className="repairers-section">
-          <h3 id="repairers-heading">Recommended repairers</h3>
-          {repairers.length === 0 ? (
-            <p>
-              No approved repairer is currently available for this zone. A claims handler will
-              follow up.
-            </p>
-          ) : (
-            <ol className="repairer-list">
-              {repairers.map((repairer) => (
-                <li key={repairer.id} className="repairer">
-                  <div>
-                    <p className="repairer-name">{repairer.name}</p>
-                    <p className="repairer-id">Repairer {repairer.id}</p>
-                  </div>
-                  <p className="repairer-distance">
-                    <span>{formatDistance(repairer.distanceKm)}</span>
-                    <span className="sr-only"> from the incident</span>
-                  </p>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      ) : null}
-    </div>
+      </section>
+    </section>
   );
 }

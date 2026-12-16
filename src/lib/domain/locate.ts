@@ -65,8 +65,10 @@ export function createLocateService(options: LocateServiceOptions): LocateServic
         repairers: repairers.map(({ repairer, distanceKm }) => ({
           id: repairer.id,
           name: repairer.name,
+          phone: repairer.phone ?? null,
           location: roundLocation(repairer.location!),
           distanceKm: roundTo(distanceKm, 2),
+          weeklyCapacity: repairer.weeklyCapacity,
         })),
       },
       meta: {

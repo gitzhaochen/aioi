@@ -56,8 +56,10 @@ describe('locate service', () => {
     expect(result.body.repairers[0]).toEqual({
       id: 'R005',
       name: 'Queen St Motor Body',
+      phone: '+64 9 000 0105',
       location: { lat: -36.8485, lon: 174.7633 },
       distanceKm: 0.63,
+      weeklyCapacity: 6,
     });
     expect(result.meta).toEqual({
       geocodeStatus: 'MATCHED',

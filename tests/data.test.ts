@@ -79,6 +79,7 @@ describe('supplied reference data', () => {
     expect(byId.get('R014')?.name).toBe('Westgate Collision');
     expect(byId.get('R003')?.status).toBe('ACTIVE');
     expect(byId.get('R010')?.status).toBe('ACTIVE');
+    expect(byId.get('R005')?.phone).toBe('+64 9 000 0105');
     expect(byId.get('R010')?.zoneIds).toEqual(['CEN', 'WST']);
     expect(byId.get('R024')?.zoneIds).toEqual(['RDN']);
     expect(byId.get('R025')?.zoneIds).toEqual(['CBD']);
