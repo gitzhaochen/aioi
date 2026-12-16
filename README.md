@@ -162,7 +162,8 @@ the new Amplify Gen 3 product.)
    create a separate API key
    restricted to that API, and set it as `GOOGLE_PLACES_API_KEY`. This key is used by the server;
    it is not sent to the browser and must not use the Maps Embed key or an HTTP-referrer
-   restriction. The UI shows Google Maps attribution beside its custom suggestion list. The locate
+   restriction (leave Application restrictions as None, and set an API quota). The UI shows Google
+   Maps attribution beside its custom suggestion list. The locate
    step still geocodes with LINZ; Google is not used for the final location match. Google's Places
    policies also require publicly accessible Terms of Use and Privacy Policy pages incorporating
    its terms and privacy policy; add those before production use.
@@ -177,6 +178,30 @@ $226/month after the free allowance. The client debounce, three-character minimu
 per-IP rate limit reduce calls but cannot bring this under the original `$5` ceiling. Leave
 `GOOGLE_PLACES_API_KEY` unset if that ceiling is mandatory; otherwise set a Google Cloud quota and
 billing alert. See [DESIGN.md](DESIGN.md) for the full cost note.
+
+### If address suggestions return 503
+
+The server log event is `address_suggestions_failed`; its `upstreamStatus` and `upstreamCode`
+fields are Google's response, not the entered address. A Google `403` / `PERMISSION_DENIED` means
+the request reached Google but the key was not authorized. Check, in the key's Google Cloud
+project:
+
+- **Places API (New)** is enabled (not just the legacy Places API);
+- the API key's API restrictions include **Places API (New)**;
+- the server key has no HTTP-referrer or IP restriction, and is not the browser Maps Embed key;
+- billing is enabled.
+
+You can test the key independently of the app:
+
+```bash
+curl -sS -X POST "https://places.googleapis.com/v1/places:autocomplete" \
+  -H "Content-Type: application/json" \
+  -H "X-Goog-Api-Key: $GOOGLE_PLACES_API_KEY" \
+  --data '{"input":"1 Queen Str","includedRegionCodes":["nz"]}'
+```
+
+Expect HTTP 200 with `suggestions`. Google key/permission changes need a rebuild/redeploy because
+the app reads this value at build time.
 
 ### Controls that are now manual
 

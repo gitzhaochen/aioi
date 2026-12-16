@@ -31,10 +31,23 @@ export class GeocoderUnavailableError extends AppError {
   }
 }
 
+export interface AddressSuggestionFailureDetails {
+  upstreamStatus?: number | null;
+  upstreamCode?: string | null;
+}
+
 export class AddressSuggestionUnavailableError extends AppError {
-  constructor(message = 'Address suggestions are temporarily unavailable.') {
+  readonly upstreamStatus: number | null;
+  readonly upstreamCode: string | null;
+
+  constructor(
+    message = 'Address suggestions are temporarily unavailable.',
+    details: AddressSuggestionFailureDetails = {},
+  ) {
     super('SUGGESTIONS_UNAVAILABLE', message, 503);
     this.name = 'AddressSuggestionUnavailableError';
+    this.upstreamStatus = details.upstreamStatus ?? null;
+    this.upstreamCode = details.upstreamCode ?? null;
   }
 }
 

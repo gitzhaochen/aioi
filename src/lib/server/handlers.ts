@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressSuggestionsResponse, HealthResponse, LocateResponse } from '../api-types';
 import {
   AppError,
+  AddressSuggestionUnavailableError,
   PayloadTooLargeError,
   UnsupportedMediaTypeError,
   ValidationError,
@@ -326,8 +327,13 @@ export async function handleAddressSuggestionsRequest(
         code: error.code,
         durationMs: durationMs(startedAt),
       };
-      if (error.httpStatus >= 500) runtime.logger.error('address_suggestions_failed', fields);
-      else runtime.logger.warn('address_suggestions_rejected', fields);
+      const upstream =
+        error instanceof AddressSuggestionUnavailableError
+          ? { upstreamStatus: error.upstreamStatus, upstreamCode: error.upstreamCode }
+          : {};
+      if (error.httpStatus >= 500) {
+        runtime.logger.error('address_suggestions_failed', { ...fields, ...upstream });
+      } else runtime.logger.warn('address_suggestions_rejected', fields);
       return jsonResponse(
         request,
         requestId,

@@ -1,4 +1,7 @@
-import { AddressSuggestionUnavailableError } from '../domain/errors';
+import {
+  AddressSuggestionUnavailableError,
+  type AddressSuggestionFailureDetails,
+} from '../domain/errors';
 import type { AddressSuggestion, AddressSuggestionProvider } from './types';
 
 export const DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_URL =
@@ -79,21 +82,39 @@ export class GooglePlacesAddressSuggestions implements AddressSuggestionProvider
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch {
-      throw new AddressSuggestionUnavailableError();
+      throw new AddressSuggestionUnavailableError(undefined, {
+        upstreamCode: 'NETWORK_ERROR',
+      });
     }
 
     if (!response.ok) {
-      throw new AddressSuggestionUnavailableError();
+      const details: AddressSuggestionFailureDetails = {
+        upstreamStatus: response.status,
+        upstreamCode: `HTTP_${response.status}`,
+      };
+      try {
+        const errorBody = (await response.json()) as GoogleAutocompleteResponse;
+        if (errorBody.error?.status) details.upstreamCode = errorBody.error.status;
+      } catch {
+        // The HTTP status is enough for the operator-facing diagnostic.
+      }
+      throw new AddressSuggestionUnavailableError(undefined, details);
     }
 
     let body: GoogleAutocompleteResponse;
     try {
       body = (await response.json()) as GoogleAutocompleteResponse;
     } catch {
-      throw new AddressSuggestionUnavailableError();
+      throw new AddressSuggestionUnavailableError(undefined, {
+        upstreamStatus: response.status,
+        upstreamCode: 'INVALID_RESPONSE',
+      });
     }
     if (body.error) {
-      throw new AddressSuggestionUnavailableError();
+      throw new AddressSuggestionUnavailableError(undefined, {
+        upstreamStatus: response.status,
+        upstreamCode: body.error.status ?? 'API_ERROR',
+      });
     }
 
     const unique = new Map<string, AddressSuggestion>();

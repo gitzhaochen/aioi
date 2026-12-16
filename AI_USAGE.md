@@ -64,6 +64,12 @@
    manual entry, and recorded the cost rather than presenting it as within the original ceiling. I
    will decide before production whether to raise the budget, use a LINZ-backed suggestion source,
    or disable it.
+6. **The first Places failure log was not actionable.** When the configured Google key was
+   rejected, the server logged only `SUGGESTIONS_UNAVAILABLE`; I reproduced the request directly
+   against `places.googleapis.com` and found a Google `403 PERMISSION_DENIED`, then added safe
+   `upstreamStatus`/`upstreamCode` logging and README troubleshooting without logging the query or
+   key. The app request shape is correct; the key's Google Cloud API enablement/restrictions need
+   to be corrected.
 
 ## 4. What I deliberately did not delegate
 

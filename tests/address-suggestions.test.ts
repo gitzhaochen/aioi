@@ -175,9 +175,11 @@ describe('Google Places address suggestions', () => {
           }),
       ) as unknown as typeof fetch,
     });
-    await expect(rejected.suggest('1 Queen Street')).rejects.toBeInstanceOf(
-      AddressSuggestionUnavailableError,
-    );
+    const rejection = await rejected.suggest('1 Queen Street').catch((error: unknown) => error);
+    expect(rejection).toBeInstanceOf(AddressSuggestionUnavailableError);
+    const rejectedError = rejection as AddressSuggestionUnavailableError;
+    expect(rejectedError.upstreamStatus).toBe(403);
+    expect(rejectedError.upstreamCode).toBe('PERMISSION_DENIED');
 
     const malformed = new GooglePlacesAddressSuggestions({
       apiKey: 'server-secret',
@@ -185,8 +187,26 @@ describe('Google Places address suggestions', () => {
         async () => new Response('not-json', { status: 200 }),
       ) as unknown as typeof fetch,
     });
-    await expect(malformed.suggest('1 Queen Street')).rejects.toBeInstanceOf(
-      AddressSuggestionUnavailableError,
+    const malformedRejection = await malformed
+      .suggest('1 Queen Street')
+      .catch((error: unknown) => error);
+    expect(malformedRejection).toBeInstanceOf(AddressSuggestionUnavailableError);
+    expect((malformedRejection as AddressSuggestionUnavailableError).upstreamCode).toBe(
+      'INVALID_RESPONSE',
+    );
+
+    const offline = new GooglePlacesAddressSuggestions({
+      apiKey: 'server-secret',
+      fetchImpl: vi.fn(async () => {
+        throw new Error('socket closed');
+      }) as unknown as typeof fetch,
+    });
+    const offlineRejection = await offline
+      .suggest('1 Queen Street')
+      .catch((error: unknown) => error);
+    expect(offlineRejection).toBeInstanceOf(AddressSuggestionUnavailableError);
+    expect((offlineRejection as AddressSuggestionUnavailableError).upstreamCode).toBe(
+      'NETWORK_ERROR',
     );
   });
 });
@@ -306,7 +326,12 @@ describe('address suggestions endpoint', () => {
 
   it('maps an unavailable provider safely and returns 500 for unexpected failures', async () => {
     const unavailable = createTestRuntime({
-      addressSuggestions: new StaticSuggestionProvider(new AddressSuggestionUnavailableError()),
+      addressSuggestions: new StaticSuggestionProvider(
+        new AddressSuggestionUnavailableError(undefined, {
+          upstreamStatus: 403,
+          upstreamCode: 'PERMISSION_DENIED',
+        }),
+      ),
     });
     const response = await handleAddressSuggestionsRequest(
       suggestionRequest('/v1/address-suggestions', { body: { query: '1 Queen Street' } }),
@@ -317,6 +342,8 @@ describe('address suggestions endpoint', () => {
       'SUGGESTIONS_UNAVAILABLE',
     );
     expect(unavailable.logs.join('\n')).not.toContain('1 Queen Street');
+    expect(unavailable.logs.join('\n')).toContain('"upstreamStatus":403');
+    expect(unavailable.logs.join('\n')).toContain('"upstreamCode":"PERMISSION_DENIED"');
 
     const disabled = createTestRuntime();
     const disabledResponse = await handleAddressSuggestionsRequest(
