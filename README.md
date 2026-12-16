@@ -14,7 +14,8 @@ persisted.
 ## How it works
 
 - Address lookup: optional Google Places suggestions while typing, then a LINZ geocode for the
-  final location. Selection still goes through LINZ.
+  final location. Selection still goes through LINZ; Google's `Auckland CBD` locality label is
+  normalised to LINZ's `Auckland Central` name.
 - Zone selection: active, in-date zones only; boundaries are inclusive; hole interiors are
   excluded; overlaps use priority then smallest area/zone id (`ZONE_TIE_BREAK` changes the
   tie-break).
@@ -48,7 +49,7 @@ pnpm dev                     # http://localhost:3000
 calls.
 
 ```bash
-pnpm test                    # 86 tests
+pnpm test                    # 88 tests
 pnpm lint
 pnpm typecheck
 pnpm format:check

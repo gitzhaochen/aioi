@@ -36,6 +36,11 @@ function tokensOf(value: string): string[] {
 export function normalizeAddress(input: string): NormalizedAddress {
   let text = asciiUpper(input).trim();
 
+  // Google Places labels a city's central business district as "<city> CBD"
+  // (for example "Auckland CBD"), while LINZ uses "<city> Central". Normalise
+  // the alias so a selected autocomplete label still resolves through LINZ.
+  text = text.replace(/\bCBD\b/g, 'CENTRAL');
+
   // Remove a trailing country label, with or without a separating comma.
   text = text.replace(/\s*,?\s*(?:NEW\s+ZEALAND|NZ)\s*$/i, '').trim();
 

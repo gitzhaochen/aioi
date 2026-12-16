@@ -24,6 +24,12 @@ describe('address normalisation', () => {
     );
   });
 
+  it('maps Google Places CBD locality labels to the LINZ Central locality', () => {
+    const normalized = normalizeAddress('1 Queen Street, Auckland CBD, Auckland 1010, New Zealand');
+    expect(normalized.ascii).toBe('1 QUEEN STREET, AUCKLAND CENTRAL, AUCKLAND');
+    expect(normalized.additionalTokens).toEqual(['AUCKLAND', 'CENTRAL']);
+  });
+
   it('handles unmasked input without commas only when enough tokens identify the address', () => {
     const normalized = normalizeAddress('1 Queen Street Auckland Central Auckland 1010');
     expect(normalized.ascii).toBe('1 QUEEN STREET AUCKLAND CENTRAL AUCKLAND');
@@ -151,6 +157,24 @@ describe('LINZ address provider', () => {
     const geocoder = new LinzGeocoder({ queryUrl, fetchImpl });
     const result = await geocoder.geocode('1 Queen Street Auckland Central Auckland 1010');
     expect(result.status).toBe('MATCHED');
+  });
+
+  it('resolves a Google Places CBD label through the LINZ Central locality', async () => {
+    const exact = feature('1 Queen Street, Auckland Central, Auckland', -36.843387, 174.766421);
+    const { fetchImpl, calls } = fakeFetch((url) => {
+      if (url.searchParams.get('where')?.includes('full_address_ascii =')) {
+        return { body: { features: [exact] } };
+      }
+      return { body: { features: [] } };
+    });
+    const geocoder = new LinzGeocoder({ queryUrl, fetchImpl });
+    const result = await geocoder.geocode(
+      '1 Queen Street, Auckland CBD, Auckland 1010, New Zealand',
+    );
+    expect(result.status).toBe('MATCHED');
+    expect(calls[0]!.searchParams.get('where')).toContain(
+      "full_address_ascii = '1 QUEEN STREET, AUCKLAND CENTRAL, AUCKLAND'",
+    );
   });
 
   it('filters out a candidate from the wrong city', async () => {

@@ -59,6 +59,10 @@ Translated excerpts from the original Chinese prompts:
    loads instead of the free Embed API. Both remain opt-in with separate keys, safe failure states,
    CSP exceptions and limited logging of upstream status codes. The costs and privacy implications
    are documented rather than hidden.
+6. **A Google Places `Auckland CBD` label did not resolve through LINZ.** LINZ calls the locality
+   `Auckland Central`, so the label selected from autocomplete returned `ADDRESS_NOT_FOUND`. The
+   address normaliser now maps the `CBD` locality alias to `Central`; regression tests cover the
+   label and the resulting LINZ query.
 
 ## What I kept
 
