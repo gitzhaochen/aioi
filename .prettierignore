@@ -1,5 +1,7 @@
 node_modules
 .next
+.amplify
+amplify.jsonc
 .pnpm-store
 build
 coverage

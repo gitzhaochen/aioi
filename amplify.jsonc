@@ -1,0 +1,12 @@
+{
+  "name": "claim-location-service",
+  "deploy": {
+    "install": "pnpm install --frozen-lockfile",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}

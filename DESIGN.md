@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|HTTPS| A[AWS Amplify Hosting<br/>CloudFront + managed Next.js SSR]
+  B[Browser] -->|HTTPS| A[AWS Amplify Gen 3<br/>CDN + managed Next.js SSR (Node 24)]
   A --> N[Next.js 16 app<br/>UI + API + domain + cache]
   N --> Z[LINZ NZ Addresses<br/>ArcGIS REST, no key]
   N -->|optional suggestions| P[Google Places Autocomplete<br/>server-side API key]
@@ -12,16 +12,16 @@ flowchart LR
   B -. optional .-> M[Google Maps JavaScript API]
 ```
 
-One Next.js 16 app runs on Git-connected **AWS Amplify Hosting** in Sydney (HTTPS, CDN, SSR). The
-repo holds the app, tests and [`amplify.yml`](amplify.yml); no custom Lambda/API Gateway/CDK
-remains. No database, VPC or container. The optional `/v1/address-suggestions` route calls Google
+One Next.js 16 app runs on Git-connected **AWS Amplify Gen 3** in Sydney (CDN, managed builds/SSR
+via the adapter on Node 24). No custom Lambda/API Gateway/CDK, backend, database or VPC. The
+optional `/v1/address-suggestions` route calls Google
 Places (New) server-side; its key never enters the browser. The optional result map uses browser
 Google Maps JavaScript when its key is set. "Use current location" uses browser geolocation;
 `/v1/locate` matches those exact coordinates and uses LINZ only for a display address.
 
 Outcomes are `MATCHED`, `OUTSIDE`, `MANUAL_REFERRAL`, `ADDRESS_NOT_FOUND`, `ADDRESS_AMBIGUOUS`;
-invalid input is 4xx, limits 429, provider failures 503. Amplify has no `ap-southeast-6` endpoint, so
-processing is in Sydney (privacy review).
+invalid input is 4xx, limits 429, provider failures 503. No `ap-southeast-6` endpoint; processing is
+in Sydney (privacy review).
 
 ## Three decisions
 
@@ -37,12 +37,13 @@ the `$5` ceiling. The optional map uses browser Maps JavaScript (browser key, pa
 exceptions) for multiple markers and `fitBounds`; Embed cannot. It sends incident/repairer locations
 to Google. Rejected: Embed-only, Leaflet/OSM, Google final geocoding (cost), self-hosted index.
 
-**2. Amplify Hosting, not custom Lambda/API Gateway/CDK.** Amplify replaces the custom bridge, IAM
-role, alarms, SNS, Budget and log group; [`amplify.yml`](amplify.yml) is the build contract.
-Trade-offs: Sydney instead of NZ, no stage throttle (per-IP buckets
-per process), console-managed logs/alarms/Budget, no one-command deploy/destroy, build-inlined
-configuration including the server Places key. The earlier stack (Git history) is stronger for NZ
-residency, a global throttle and code-managed controls; Amplify was chosen for simplicity.
+**2. AWS Amplify Gen 3, not custom Lambda/API Gateway/CDK.** The Next.js adapter and
+[`amplify.jsonc`](amplify.jsonc) provide managed builds, CDN and SSR compute in Sydney; there is no
+custom bridge/IAM, alarms, SNS, Budget or log group, and no backend is used. Trade-offs: Node 24
+and plan allowances (Pro at the 90k load), no API Gateway stage throttle (per-IP buckets per
+process), and console/CLI-managed variables, alarms and Budget. The earlier
+stack (Git history) offers a global throttle and code-managed controls; Gen 3 was chosen for
+simplicity.
 
 **3. Fail-safe data policy, easy to change.** Ambiguous geocoding is never confirmed. Boundaries are
 inclusive; hole interiors are excluded and trigger `MANUAL_REFERRAL` only when no other eligible
@@ -69,49 +70,45 @@ Source files unchanged; the parser cleans bounded issues and reports them.
 
 ## Cost model
 
-Prices checked **2026-12-16** from the AWS Price List for Amplify Hosting in `ap-southeast-2`, the
-[Amplify pricing page](https://aws.amazon.com/amplify/amplifyhosting/) and [Google Maps Platform
-pricing](https://developers.google.com/maps/billing-and-pricing/pricing). Amplify: requests
-**$0.30/million**, duration **$0.20/GB-hour**, build **$0.01/min**, transfer **$0.15/GB**, artifacts
-**$0.023/GB-month**, WAF **$15/month**; allowances 500,000 requests, 100 GB-hours, 1,000 build
-minutes and 15 GB transfer. CloudWatch Logs $0.50/GB; LINZ $0. Google Places: 10,000 free
-calls/month, then $2.83/1,000 for 90,000 and $2.27/1,000 beyond. Google Dynamic Maps: 10,000 free
-loads/month, $7/1,000 up to 100,000 monthly total and $5.60/1,000 beyond; 90,000 map loads cost
-about $560/month.
+Prices checked **2026-12-16** from [Amplify Gen 3 pricing](https://docs.aws.amazon.com/amplify/latest/userguide/pricing.html)
+and [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing).
+Gen 3 plans: Basic **$0**, Pro **$20**, Pro Plus **$45**/month; included compute is 5/100/150
+vCPU-hours, memory 400/1,000/1,500 GB-hours, CDN requests 1M/1M/10M and transfer
+100GB/1TB/50TB. Builds count toward compute; overage is $0.12/vCPU-hour and $0.0159/GB-hour.
+CloudWatch Logs $0.50/GB; LINZ $0. Google
+Places: 10,000 free calls/month, then $2.83/1,000 for 90,000 and $2.27/1,000 beyond. Google
+Dynamic Maps: 10,000 free loads/month, $7/1,000 up to 100,000 monthly total and $5.60/1,000
+beyond; 90,000 loads cost about $560/month.
 
-Assumptions: 90,000 journeys; page view 9 requests, **148,758 bytes** compressed, plus locate
-(~0.6 KB); autocomplete disabled; map key enabled with one load per result render; no browser cache.
-512 MB SSR (assumed), locate 1 s, page 0.05 s;
-10 build minutes/month; 0.1 GB artifacts; ~300-byte logs, 14 days. Only SSR/API requests count in
-request pricing; static CDN requests count as transfer.
+Assumptions: 90,000 journeys; 9 CDN requests/page plus locate (~0.6 KB); autocomplete disabled;
+map key enabled with one load per result; 512 MB/1 s locate/0.05 s page at 1 vCPU; 10 build
+minutes; ~300-byte logs. Compute is 26.25 vCPU-hours at 1x (Pro; Basic 5 is insufficient) and
+262.5 at 10x (Pro Plus + 112.5 vCPU-hours overage).
 
-| USD/month (autocomplete disabled; map enabled; current allowances applied) |  1x normal |  10x normal |
-| -------------------------------------------------------------------------- | ---------: | ----------: |
-| Amplify SSR requests                                                       |       0.00 |        0.39 |
-| Amplify SSR duration                                                       |       0.00 |        6.25 |
-| Amplify data transfer                                                      |       0.00 |       17.92 |
-| Build / storage / CloudWatch Logs estimate                                 |       0.02 |        0.14 |
-| Google Dynamic Maps (90,000 / 900,000 result renders)                      |     560.00 |     4550.00 |
-| **Total**                                                                  | **560.02** | **4574.69** |
+| USD/month (autocomplete disabled; map enabled; overage enabled at 10x) |  1x normal |  10x normal |
+| ---------------------------------------------------------------------- | ---------: | ----------: |
+| Amplify plan (Pro / Pro Plus)                                          |      20.00 |       45.00 |
+| Compute overage                                                        |       0.00 |       13.50 |
+| CloudWatch Logs estimate                                               |       0.02 |        0.14 |
+| Google Dynamic Maps                                                    |     560.00 |     4550.00 |
+| **Total**                                                              | **580.02** | **4608.64** |
 
-Three suggestions/lookup =
-270,000 Google calls/month: free 10,000, next 90,000 cost $254.70, remaining 170,000 cost $385.90,
-about **$641/month**; one/lookup ~$226. The map alone breaks `$5` at 1x. At 10x, map loads,
-transfer and SSR dominate.
+Three suggestions/lookup = 270,000 Google calls/month: free 10,000, next 90,000 cost $254.70,
+remaining 170,000 cost $385.90, about **$641/month**; one/lookup ~$226. Pro $20 exceeds `$5` at 1x.
 
 ## Threat model (top five)
 
-| Threat                              | Mitigation                                                                                                                                                                                                                                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| XSS via reference data or input     | Strip markup/control; React/JSON; `nosniff`; nonce script CSP, no-store; no HTML; tests. Map adds Google scripts, `unsafe-eval`, inline styles.                                                                                              |
-| Abuse / DoS / cost exhaustion       | Per-IP buckets (pages, locate, suggestions), 4 KB cap, timeouts, caches, Amplify/CloudFront DDoS protection. Residual: no global throttle; WAF needed for distributed/static abuse; Google calls/map loads need quotas.                      |
-| Misrouting via geocode or geometry  | Exact-only with candidates; NZ-only provider; active/validity/priority/tie-break; quarantine; tests.                                                                                                                                         |
-| Personal-information leakage        | No address/coords/IP in app logs; redaction; no DB; in-memory cache. Google receives partial address queries and map points; LINZ receives current-location coords for display; not cached. Amplify has no configured log retention; Sydney. |
-| Secret, IAM or injection compromise | No secrets in repo; browser map key restricted; Places key server-only and inlined; no custom IAM (Amplify-managed); fixed provider URLs; no SQL.                                                                                            |
+| Threat                              | Mitigation                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| XSS via reference data or input     | Strip markup/control; React/JSON; `nosniff`; nonce script CSP, no-store; no HTML; tests. Map adds Google scripts, `unsafe-eval`, inline styles.                                                                                                                             |
+| Abuse / DoS / cost exhaustion       | Per-IP buckets (pages, locate, suggestions), 4 KB cap, timeouts, caches, Gen 3 managed DDoS/firewall. Residual: no API Gateway throttle; Basic lacks custom web ACLs; Google calls/map loads need quotas.                                                                   |
+| Misrouting via geocode or geometry  | Exact-only with candidates; NZ-only provider; active/validity/priority/tie-break; quarantine; tests.                                                                                                                                                                        |
+| Personal-information leakage        | No address/coords/IP in app logs; redaction; no DB; in-memory cache. Google receives partial address queries and map points; LINZ receives current-location coords for display; not cached. Gen 3 log retention is unconfigured; CloudWatch Logs billed separately; Sydney. |
+| Secret, IAM or injection compromise | No secrets in repo; browser map key restricted; Places key server-only and inlined; no custom IAM (Amplify-managed); fixed provider URLs; no SQL.                                                                                                                           |
 
 ## Before production at an insurer
 
-Establish geocoder SLA/NZ privacy terms or self-host LINZ; decide Google autocomplete/map spend,
-quotas, terms and public Terms/Privacy pages, including sending incident/repairer locations to
-Google; restore WAF, alarms, Budget, log retention and global throttle; add versioned dataset
-publishing, observability and E2E tests; decide no-repairer handling.
+Establish geocoder SLA/NZ privacy terms or self-host LINZ; decide Google spend, quotas, terms and
+public Terms/Privacy pages (including location sharing); choose Pro/overage cap, Gen 3 ACLs,
+alarms, Budget and log retention; add versioned data publishing, observability and E2E; decide
+no-repairer handling.

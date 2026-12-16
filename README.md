@@ -6,25 +6,26 @@ geocode the chosen address with the authoritative LINZ NZ Addresses dataset, sel
 service zone and return up to three approved repairers nearest the incident.
 
 This is a deliberately small submission: one Next.js 16 application (UI and API) deployed to
-**AWS Amplify Hosting** as a Git-connected managed Next.js SSR app, with no database. The earlier
-custom Lambda / API Gateway / CDK deployment was removed when the deployment choice changed to
-Amplify; those files are no longer in this tree.
+**AWS Amplify Gen 3** as a Git-connected managed Next.js SSR app, with no database or backend. Gen 3
+builds the app with the official Next.js adapter and `amplify.jsonc`; the earlier custom Lambda /
+API Gateway / CDK deployment and the classic Amplify Hosting `amplify.yml` setup are no longer in
+this tree.
 
-**Why this stack:** Amplify Hosting provides HTTPS, a CDN and managed Next.js SSR compute without
-maintaining a serverless bridge or an infrastructure stack. Next.js keeps the UI, API and domain
-tests in one TypeScript codebase with a fast local loop. LINZ is free and authoritative; using
-Google for geocoding would cost about $400/month at this load. The optional Google Places
+**Why this stack:** Amplify Gen 3 provides HTTPS, a CDN, managed builds and Next.js SSR compute
+without maintaining a serverless bridge or an infrastructure stack. Next.js keeps the UI, API and
+domain tests in one TypeScript codebase with a fast local loop. LINZ is free and authoritative;
+using Google for geocoding would cost about $400/month at this load. The optional Google Places
 autocomplete and the interactive Google Maps JavaScript result map are separately priced and are
 disabled unless their separate keys are configured; those costs are discussed below and in
-[DESIGN.md](DESIGN.md). The important trade-offs—Sydney
-hosting instead of the New Zealand region, no API Gateway-style global throttle, and no
-code-managed alarms or AWS Budget—are explained in [DESIGN.md](DESIGN.md).
+[DESIGN.md](DESIGN.md). The important trade-offs—Sydney hosting instead of the New Zealand region,
+no API Gateway-style global throttle, plan-based limits, and no code-managed alarms or AWS
+Budget—are explained in [DESIGN.md](DESIGN.md).
 
 ## Quick start
 
-Prerequisites: Node.js 22+ and pnpm 11 (the repo pins `pnpm@11.29.0` via `packageManager`; run
-`corepack enable` once if pnpm is not already on your PATH). Deploying also needs an AWS account and
-a GitHub or GitLab repository connected to Amplify Hosting.
+Prerequisites: Node.js 24+ and pnpm 11 (the repo pins `pnpm@11.29.0` via `packageManager`; run
+`corepack enable` once if pnpm is not already on your PATH). Deploying also needs an up-to-date AWS
+CLI v2 with the `aws amplifygen3` command, AWS credentials, and a GitHub or GitLab repository.
 
 ```bash
 cp .env.example .env.local       # all values are optional for a working demo
@@ -58,7 +59,8 @@ pnpm test                        # 86 unit/API/data tests, no AWS or network cal
 pnpm lint
 pnpm typecheck
 pnpm format:check
-pnpm build                       # Next.js production build
+pnpm build                       # Next.js build (used by the Gen 3 adapter)
+npx --yes @aws-amplifygen3/adapter-nextjs  # same build command Gen 3 uses; writes .amplify
 pnpm data:report --write         # regenerate DATA_QUALITY.md
 ```
 
@@ -154,28 +156,56 @@ Useful edge-case inputs: `1 Queen Street, Auckland Central, Auckland 1010` (CEN 
 `290 Parnell Road, Parnell, Auckland` (excluded precinct / manual referral), `1 Queen Street, Waihi`
 (outside), `1 Queen Street` (ambiguous), `99999 Nowhere Road, Auckland` (not found).
 
-## Deploy to AWS Amplify Hosting
+## Deploy to AWS Amplify Gen 3
 
-The app is configured for the established, Git-connected **Amplify Hosting** product. The repository
-supplies the Next.js build spec in [`amplify.yml`](amplify.yml); the Amplify app and branch are
-created in the AWS console. (This is the `amplify.yml` Hosting path, not a custom CDK deployment or
-the new Amplify Gen 3 product.)
+The repository is configured for **AWS Amplify Gen 3** (the new Amplify, not classic Amplify
+Hosting or the Amplify Gen 2 `ampx` workflow). [`amplify.jsonc`](amplify.jsonc) is the deployment
+configuration, and the Next.js adapter writes the deployment bundle to `.amplify`. There is no
+Amplify backend: no database, sign-in, or backend block is used.
 
-1. Push this repository to GitHub or GitLab. Amplify Hosting deploys from a remote Git repository,
-   not from the local filesystem.
-2. In the AWS console choose **AWS Amplify Hosting**, select **Asia Pacific (Sydney),
-   `ap-southeast-2`**, and create an app connected to the repository and branch you want to deploy.
-   Amplify Hosting is not available in `ap-southeast-6`; Sydney is the nearest supported region, so
-   request data is processed in Australia rather than New Zealand. Amplify detects Next.js SSR and
-   uses the checked-in build spec.
-3. Add environment variables for the branch (all optional). They are read at build time by
-   `next.config.ts` and inlined, so a change needs a new deployment. The Google Maps JavaScript
-   key is browser-visible; the Places key is used only by the server route:
+Prerequisites: Node.js 24+, an up-to-date **AWS CLI v2** that includes `aws amplifygen3`
+(`aws amplifygen3 help`), AWS credentials (`aws login` or `aws sso login`), and a GitHub or GitLab
+repository. Run the commands from the repository root. Gen 3 is available in Sydney
+(`ap-southeast-2`); set that as the AWS CLI region (`aws configure set region ap-southeast-2`).
+
+1. Push the repository to GitHub or GitLab. The repo's `origin` is used by `--git .`.
+2. Create the Gen 3 app and connect the repository. This does not deploy yet:
+
+   ```bash
+   aws amplifygen3 create --name claim-location-service --git .
+   ```
+
+   If the app name is already taken, choose another name and update `"name"` in `amplify.jsonc`.
+   The command writes or uses `amplify.jsonc`; commit any changes. To make `main` the production
+   branch explicitly, run:
+
+   ```bash
+   aws amplifygen3 app edit --git-branch main
+   ```
+
+3. Set environment variables for the production environment (repeat with `--env preview` if the
+   preview environment should have the same integrations). These are build-time inputs for this
+   app because `next.config.ts` inlines them:
+
+   ```bash
+   aws amplifygen3 var set GOOGLE_MAPS_JS_API_KEY "<browser-map-key>" --env production
+   aws amplifygen3 var set GOOGLE_PLACES_API_KEY --secret --env production
+   ```
+
+   The map key is browser-visible and is not a secret. The Places key is server-only; the
+   `--secret` command prompts for it without putting it in shell history. Commands without
+   `--env` target `preview`, so include `--env production` for production.
+
+   The variables are per environment. The app reads them at build time (via `next.config.ts`) and
+   inlines them, so a change needs a new deployment. A service-side Gen 3 build receives the
+   environment's variables and secrets; if you later build in another CI and use
+   `deploy --prebuilt`, secrets are **not** available to that build unless you add them to the CI
+   environment too.
+
+   Optional variables:
 
    | Variable                                    | Purpose                                                                   |
    | ------------------------------------------- | ------------------------------------------------------------------------- |
-   | `GOOGLE_MAPS_JS_API_KEY`                    | Optional browser-visible Maps JavaScript API key for the result map.      |
-   | `GOOGLE_PLACES_API_KEY`                     | Optional server-only Places API (New) key for address suggestions.        |
    | `ZONE_TIE_BREAK`                            | `area` (default), `zone-id` or `document-order`.                          |
    | `ALLOWED_ORIGINS`                           | Extra comma-separated browser origins allowed to call `/v1/*`.            |
    | `RATE_LIMIT_REQUESTS_PER_MINUTE`            | Per-IP locate/page rate; default 30.                                      |
@@ -185,38 +215,65 @@ the new Amplify Gen 3 product.)
    | `LINZ_ADDRESS_QUERY_URL`                    | Override for a local/mocked geocoder endpoint. Default is LINZ's service. |
    | `LOG_LEVEL`                                 | `debug`, `info` (default), `warn` or `error`.                             |
 
-   The historical name `GOOGLE_MAPS_EMBED_API_KEY` is still accepted as a fallback for the browser
-   map key, so existing Amplify environments can keep working while the variable is renamed.
+   The historical `GOOGLE_MAPS_EMBED_API_KEY` name is still read as a fallback, but Gen 3
+   deployments should set the new `GOOGLE_MAPS_JS_API_KEY` name.
 
-4. Deploy. The build runs `pnpm install --frozen-lockfile`, then `pnpm build`; the build script
-   regenerates the bundled data. Amplify serves the Next.js output from `.next` and gives the branch an
-   `https://<branch>.<app-id>.amplifyapp.com` URL. Pushes to the connected branch rebuild
-   automatically.
-5. For the optional map, enable **Maps JavaScript API** for the browser key, restrict the key to
-   that API, and add HTTP referrers `https://<your-amplify-domain>/*` (plus
-   `http://localhost:3000/*` for local work). The old Embed API is no longer used. Note that the
-   current local Google key also needs its referrer to match the host you are testing.
-6. For optional address suggestions, enable
-   **[Places API (New)](https://developers.google.com/maps/documentation/places/web-service/overview)**,
-   create a separate API key
-   restricted to that API, and set it as `GOOGLE_PLACES_API_KEY`. This key is used by the server;
-   it is not sent to the browser and must not use the browser map key or an HTTP-referrer
-   restriction (leave Application restrictions as None, and set an API quota). The UI shows Google
-   Maps attribution beside its custom suggestion list. The locate
-   step still geocodes with LINZ; Google is not used for the final location match. Google's Places
-   policies also require publicly accessible Terms of Use and Privacy Policy pages incorporating
-   its terms and privacy policy; add those before production use.
+4. Configure the Google keys:
+   - For the optional map, enable **Maps JavaScript API** for the browser key, restrict the key to
+     that API, and add HTTP referrers for the Amplify production URL and
+     `http://localhost:3000/*`. Billing must be enabled.
+   - For optional address suggestions, enable
+     **[Places API (New)](https://developers.google.com/maps/documentation/places/web-service/overview)**,
+     create a separate server key restricted to that API, and set it as `GOOGLE_PLACES_API_KEY`
+     with Application restrictions set to None and an API quota. This key is used by the server,
+     is not sent to the browser, and must not reuse the browser map key or be referrer-restricted.
+     The UI shows Google Maps attribution beside its suggestion list. The locate step still
+     geocodes with LINZ; Google is not used for the final location match. Google's Places policies
+     also require publicly accessible Terms of Use and Privacy Policy pages incorporating its
+     terms and privacy policy; add those before production use.
+
+5. Deploy. With the Git repository connected, a push to `main` deploys `production` and other
+   branches deploy `preview`; alternatively run:
+
+   ```bash
+   aws amplifygen3 deploy --env production
+   ```
+
+   Gen 3 installs with pnpm, runs `npx @aws-amplifygen3/adapter-nextjs` on Node.js 24, and deploys
+   the `.amplify` output. The production URL is in the form
+   `https://<app-name>.amplify.app` (Gen 3 may add a suffix if the name is taken). The previous
+   Hosting URL format and `amplify.yml` are no longer used.
+
+6. Choose an Amplify plan. Basic is free but includes only 5 vCPU-hours of compute per month;
+   the 90,000-lookup assumption in `DESIGN.md` needs Pro. Upgrade in the Amplify console before
+   real traffic if needed; enable overage only on Pro/Pro Plus if the workload may exceed the
+   included compute.
+
+7. If an old classic Amplify Hosting app or custom domain exists, keep it running while you
+   verify the Gen 3 deployment, then follow the official
+   [Hosting-to-Gen 3 migration guide](https://docs.aws.amazon.com/amplify/latest/userguide/migrate-app.html)
+   to transfer traffic. The two products are separate apps.
 
 Before submitting, check the deployed health endpoint and run the example address, then add the live
 URL and screenshots to the submission form.
+
+**Amplify Gen 3 plan cost:** plans are flat monthly prices with shared allowances. Basic is $0 with
+5 vCPU-hours, 400 GB-hours, 1M CDN requests and 100 GB transfer; Pro is $20 with 100 vCPU-hours,
+1,000 GB-hours, 1M CDN requests and 1 TB transfer; Pro Plus is $45 with 150 vCPU-hours,
+1,500 GB-hours, 10M CDN requests and 50 TB transfer. Builds count toward compute and memory.
+At the 90,000-lookup assumption, the estimated 26.25 vCPU-hours (1 s locate plus 0.05 s page at one
+vCPU) exceed Basic, so Pro ($20) is needed; at 10x, Pro Plus plus compute overage is about $58.50.
+The backend allowance is unused because this app has no database. See [DESIGN.md](DESIGN.md) for
+the assumptions. The original `$5` ceiling is already exceeded by the Pro plan before any optional
+Google feature is enabled.
 
 **Google Places autocomplete cost:** this feature is opt-in. Google's Places API (New) currently
 allows 10,000 free Autocomplete requests per month and then about $2.83 per 1,000 at the first paid
 tier. At 3,000 lookups/day, even one request per lookup is 90,000 requests/month—roughly
 $226/month after the free allowance. The client debounce, three-character minimum and separate
-per-IP rate limit reduce calls but cannot bring this under the original `$5` ceiling. Leave
-`GOOGLE_PLACES_API_KEY` unset if that ceiling is mandatory; otherwise set a Google Cloud quota and
-billing alert. See [DESIGN.md](DESIGN.md) for the full cost note.
+per-IP rate limit reduce calls but do not remove that cost. Leave `GOOGLE_PLACES_API_KEY` unset if
+it is not needed; otherwise set a Google Cloud quota and billing alert. See [DESIGN.md](DESIGN.md)
+for the full cost note.
 
 **Result map cost:** the marker map uses Google Maps JavaScript API Dynamic Maps, not the old free
 Embed API. Dynamic Maps currently has a 10,000-load monthly free cap and then about $7 per 1,000 at
@@ -266,25 +323,37 @@ the page.
 
 ### Controls that are now manual
 
-Amplify Hosting does not replace the removed CDK resources with code-managed equivalents:
+Amplify Gen 3 includes a CDN, managed SSR compute, build infrastructure, DDoS protection and a
+managed firewall under the plan, but it does not create the removed CDK resources as code:
 
 - There is no API Gateway stage throttle. The app's per-IP token bucket applies to page documents
-  and API calls, but it is per SSR process; distributed or static-asset abuse needs AWS WAF.
-- The previous CloudWatch alarms, SNS email topic and `$5` AWS Budget were part of the removed
-  stack. The repo does not create them. If they remain submission requirements, create the Budget
-  in AWS Billing and the alarm in CloudWatch/Amplify monitoring manually, or restore separate
-  infrastructure-as-code. The optional Amplify WAF add-on was quoted at about $15/month and is not
-  enabled.
-- Log retention is a console setting for the Amplify-managed SSR logs; it is not set by this repo.
+  and API calls, but it is per SSR process. Basic has no custom web ACLs; Pro and Pro Plus can add
+  web ACLs and rate-limiting rules in the console.
+- CloudWatch alarms, SNS notification topics and a Budget are not created by this repository. The
+  old `$5` Budget cannot represent this stack once Pro or Google map/Places features are enabled;
+  create any plan-aligned budget or alarm in the AWS console if required. CloudWatch metrics exist
+  in the `AWS/AmplifyGen3` namespace.
+- Gen 3 sends logs to CloudWatch Logs, which bill separately. Production access-log sampling,
+  retention and alarms are console/CLI settings, not set here.
+- Builds and SSR share the plan's compute and memory allowances. Builds have a one-hour limit and
+  always run on Node.js 24; there is no custom build image.
+- The app's security headers and CSP remain in `next.config.ts` and `proxy.ts`, which the Next.js
+  adapter applies. Gen 3's `routes` setting is not used for these headers.
 
 [DESIGN.md](DESIGN.md) records the cost model and the consequences of these trade-offs.
 
 ## Cleanup
 
-Delete the app in the AWS Amplify Hosting console (this removes the branch, managed SSR compute and
-CDN configuration), and separately delete any budget, WAF or log group you created manually. There
-is no CDK bootstrap stack to clean up. Nothing in the application uses a database, VPC, NAT or
-container service.
+Delete the Gen 3 app with:
+
+```bash
+aws amplifygen3 app delete --app claim-location-service --yes
+```
+
+This removes the app and both environments. Separately delete any budget, CloudWatch alarm, WAF
+resource or log group you created manually. If an old classic Amplify Hosting app still exists,
+delete it separately. There is no CDK bootstrap stack, database, VPC, NAT or container service to
+clean up.
 
 ## Data and decisions
 
@@ -313,26 +382,39 @@ Full design rationale, cost model, threat model and production recommendations:
 
 - The supplied candidate brief and raw data-pack originals are intentionally not tracked by Git;
   only the unchanged application copies in `data/` are committed. Keep the repository private.
-- No secrets are committed; `.env.local` is ignored and `.env.example` contains names only.
-- Package management is pnpm 11.29.0 (pinned in `packageManager`); `pnpm-lock.yaml` is committed and
-  CI/Amplify install with `--frozen-lockfile`.
+- No secrets are committed. `.env` is a tracked, non-secret defaults file; `.env.local` is ignored
+  for local keys and `.env.example` lists the names. Do not put Google keys in `.env`; set them in
+  `.env.local` locally and in the Gen 3 environment in AWS.
+- Node.js 24 is required locally and by Gen 3. Package management is pnpm 11.29.0 (pinned in
+  `packageManager`); `pnpm-lock.yaml` is committed and CI/Gen 3 install with `--frozen-lockfile`.
+  `pnpm-workspace.yaml` sets `nodeLinker: hoisted` because the Gen 3 middleware compute cannot
+  package pnpm's symlinked store.
+- Deployment is `amplify.jsonc` with the `@aws-amplifygen3/adapter-nextjs` command; `.amplify/` is
+  build output and ignored by Git.
 - The LINZ address data is CC BY 4.0; the UI links to its source.
 - **Time spent:** TODO — replace with the actual focused time before submission (the brief asks for
   this).
 
 ## Submission checklist
 
-- [ ] Push the repository to GitHub/GitLab and connect it to AWS Amplify Hosting in Sydney.
-- [ ] Set the optional environment variables, deploy, and replace the live-URL placeholder in the
-      submission form.
+- [ ] Push the repository to GitHub/GitLab, install/update the AWS CLI v2 (with `amplifygen3`),
+      and create the Gen 3 app in Sydney with:
+      `aws amplifygen3 create --name claim-location-service --git .`.
+- [ ] Build with `npx --yes @aws-amplifygen3/adapter-nextjs` (Node.js 24) before deploying.
+- [ ] Set the environment variables in each Gen 3 environment before the first build; use a
+      service-side build so the Places secret is available to the build, or add that build secret
+      to your CI if you deploy prebuilt output.
+- [ ] Deploy and replace the live-URL placeholder in the submission form.
 - [ ] Restrict the browser Maps JavaScript key by API and HTTP referrer if the result map is
       enabled, and confirm it is separate from the server Places key.
 - [ ] If autocomplete is enabled, restrict the separate Places API (New) key, set a Google Cloud
       quota/billing alert, and verify the "Powered by Google Maps" attribution; otherwise leave
       `GOOGLE_PLACES_API_KEY` unset.
-- [ ] If they are still required, create the `$5` AWS Budget and a CloudWatch/Amplify alarm
-      manually, and capture the evidence; these are no longer created by this repository.
+- [ ] Choose/upgrade the Gen 3 plan for the expected compute; the 90k-load assumption needs Pro.
+      If a `$5` alert is still required, record that the plan plus optional Google features
+      exceeds it; create any plan-aligned Budget or CloudWatch alarm manually.
 - [ ] Fill in the time spent in this README and in `AI_USAGE.md`, and review the five prompts listed
       there.
 - [ ] Invite the reviewer if the repository is private.
-- [ ] Delete the Amplify app and any manually created Budget/WAF/log resources after the interview.
+- [ ] Delete the Gen 3 app (`aws amplifygen3 app delete --app claim-location-service --yes`), any
+      legacy Hosting app, and manually created Budget/WAF/log resources after the interview.

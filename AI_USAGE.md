@@ -8,8 +8,8 @@
 
 - **DeepSeek Harness / deepseek-flash** — this agent session: requirements analysis, design
   options, implementation, tests, deployment configuration (initially a custom CDK/Lambda stack,
-  later AWS Amplify Hosting), review prompts and documentation. No model was given AWS credentials,
-  Google Cloud credentials, or access to the production account.
+  later AWS Amplify Hosting, now AWS Amplify Gen 3), review prompts and documentation. No model was
+  given AWS credentials, Google Cloud credentials, or access to the production account.
 - **Candidate:** add any other AI tools/models you used during review, deployment or the interview
   preparation, and what you used each for.
 
@@ -77,12 +77,18 @@
    (`unsafe-eval`, inline styles, Google origins) and paid Dynamic Maps loads. I kept the map
    opt-in, added a safe error state, and documented the new API/billing/privacy requirements rather
    than hiding them behind the old Embed setup.
+8. **Amplify Hosting was replaced by Amplify Gen 3.** The 2026 Gen 3 product uses Node.js 24,
+   `amplify.jsonc`, the `@aws-amplifygen3/adapter-nextjs` build command and the `aws amplifygen3`
+   CLI. I removed `amplify.yml`, added the Gen 3 configuration, updated CI and changed the plan
+   cost model. The Gen 3 middleware compute initially rejected pnpm's symlinked `@swc/helpers`;
+   setting `nodeLinker: hoisted` in `pnpm-workspace.yaml` fixed the adapter build. I could not
+   create the cloud app or deploy because this environment has no AWS CLI v2 or AWS credentials.
 
 ## 4. What I deliberately did not delegate
 
-- AWS account access, creating the Amplify Hosting app and connecting Git, environment-variable and
-  branch settings, any manual AWS Budget/WAF/alarm setup, and teardown were kept with me; no
-  credentials were shared with the AI tool.
+- AWS account access, installing the AWS CLI, creating the Gen 3 app and connecting Git,
+  per-environment variables/secrets, plan selection, any manual Budget/alarms/log-retention setup,
+  and teardown were kept with me; no credentials were shared with the AI tool.
 - I chose pnpm 11 as the package manager and reviewed the resulting lockfile, CI and Amplify build
   command changes myself.
 - I requested the optional Google Places autocomplete and will own its Google Cloud key, quotas,

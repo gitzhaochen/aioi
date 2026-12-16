@@ -4,7 +4,7 @@
   "private": true,
   "description": "Claim incident location and approved repairer matching service",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "packageManager": "pnpm@11.29.0",
   "scripts": {

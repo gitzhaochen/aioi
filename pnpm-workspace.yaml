@@ -1,4 +1,7 @@
 # pnpm 11 configuration. Build scripts are denied unless explicitly allowed.
+# Amplify Gen 3's middleware compute cannot package pnpm's symlinked store;
+# a flat node_modules layout is required for the Next.js adapter.
+nodeLinker: hoisted
 allowBuilds:
   esbuild: true
   fsevents: true
