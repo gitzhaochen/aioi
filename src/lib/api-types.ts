@@ -1,3 +1,4 @@
+import type { AddressSuggestion } from './address-suggestions/types';
 import type { LatLon, ZoneMatchStatus } from './domain/types';
 import type { GeocodeCandidate } from './geocoding/types';
 
@@ -62,6 +63,11 @@ export interface HealthResponse {
   };
 }
 
+export interface AddressSuggestionsResponse {
+  requestId: string;
+  suggestions: AddressSuggestion[];
+}
+
 export interface LocateMeta {
   geocodeStatus: 'MATCHED' | 'AMBIGUOUS' | 'NOT_FOUND' | 'UNAVAILABLE';
   cacheHit: boolean;
@@ -70,3 +76,4 @@ export interface LocateMeta {
 }
 
 export type { GeocodeCandidate };
+export type { AddressSuggestion };

@@ -1,8 +1,8 @@
 import Locator from '@/components/Locator';
 import { readConfig } from '@/lib/server/config';
 
-// Read the optional Google Maps Embed key at runtime rather than baking it in
-// at build time. The key is intentionally public but restricted in Google Cloud.
+// Configuration is inlined at build time by next.config.ts. The Maps Embed key
+// is intentionally browser-visible; the Places key stays in server code.
 export const dynamic = 'force-dynamic';
 
 export default function HomePage() {
@@ -23,16 +23,22 @@ export default function HomePage() {
           <p className="eyebrow">Claims · New Zealand</p>
           <h1>Find repairers for an incident address</h1>
           <p className="lede">
-            Enter a New Zealand street address to find its repair service zone and the nearest
-            approved repairers.
+            Start typing a New Zealand street address to find its repair service zone and the
+            nearest approved repairers.
           </p>
         </div>
       </header>
 
-      <Locator googleMapsEmbedApiKey={config.googleMapsEmbedApiKey} />
+      <Locator
+        googleMapsEmbedApiKey={config.googleMapsEmbedApiKey}
+        placeAutocompleteEnabled={config.placeAutocompleteEnabled}
+      />
 
       <footer className="footer">
         <p>
+          {config.placeAutocompleteEnabled
+            ? 'Address suggestions are powered by Google Maps. '
+            : ''}
           Address lookup uses{' '}
           <a href="https://data.linz.govt.nz/layer/123113-nz-addresses/" rel="noreferrer">
             LINZ NZ Addresses

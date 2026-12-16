@@ -1,7 +1,7 @@
 # AI usage
 
 > Draft to finish before submission: replace the remaining `TODO` (actual time spent), add any
-> further prompts you want to include (four are listed), and review every statement below as your
+> further prompts you want to include (five are listed), and review every statement below as your
 > own.
 
 ## 1. Tools and models
@@ -30,6 +30,10 @@
 
    > 换成pnpm方案
 
+4. The address-autocomplete request (excerpt):
+
+   > 用户输入地址 使用google map Place Autocomplete 服务 做到 自动补全地址 并提供枚举地址 让用户选择
+
 ## 3. Where AI output needed correction
 
 1. **Google geocoding was far too expensive.** The initial stack choice named Google Maps; using
@@ -53,6 +57,13 @@
    created with the variables set still produced the map iframe after the server was started
    without them. The trade-offs (Sydney region, no API Gateway global throttle, manual alarms and
    Budget) are recorded in DESIGN.md; the earlier stack remains in Git history for comparison.
+5. **Google Place Autocomplete conflicts with the original `$5` ceiling.** The requested feature
+   calls a paid Google API. At 90,000 lookups/month and three suggestions per lookup, Google's
+   10,000 free calls plus tiered pricing is about **$641/month**; even one call per lookup is about
+   $226/month. I kept the feature opt-in behind `GOOGLE_PLACES_API_KEY` with a code fallback to
+   manual entry, and recorded the cost rather than presenting it as within the original ceiling. I
+   will decide before production whether to raise the budget, use a LINZ-backed suggestion source,
+   or disable it.
 
 ## 4. What I deliberately did not delegate
 
@@ -61,6 +72,9 @@
   credentials were shared with the AI tool.
 - I chose pnpm 11 as the package manager and reviewed the resulting lockfile, CI and Amplify build
   command changes myself.
+- I requested the optional Google Places autocomplete and will own its Google Cloud key, quotas,
+  cost and terms review; the implementation keeps the key server-side and falls back to manual
+  address entry when suggestions are unavailable.
 - The final choice to accept a public LINZ endpoint (no SLA, third-party processing), the privacy
   assessment for sending addresses to LINZ/Google and processing requests in Sydney, and the
   residual distributed-abuse and cost risk are business/risk calls I will review and own before

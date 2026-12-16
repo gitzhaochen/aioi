@@ -26,15 +26,20 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: false },
   // Amplify Hosting exposes console variables to the build environment, but
   // Next.js server components do not receive them at runtime by default. These
-  // are all non-secret configuration values (the Maps Embed key is intentionally
-  // browser-visible); changing one requires a rebuild/redeploy.
+  // are inlined at build time and need a rebuild/redeploy to change. The Maps
+  // Embed key is intentionally browser-visible; GOOGLE_PLACES_API_KEY is used
+  // only by the server route and must never be passed to a client component.
   env: {
     APP_VERSION: process.env.APP_VERSION ?? packageJson.version,
     GOOGLE_MAPS_EMBED_API_KEY: process.env.GOOGLE_MAPS_EMBED_API_KEY ?? '',
+    GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY ?? '',
     ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',
     ZONE_TIE_BREAK: process.env.ZONE_TIE_BREAK ?? 'area',
     RATE_LIMIT_REQUESTS_PER_MINUTE: process.env.RATE_LIMIT_REQUESTS_PER_MINUTE ?? '30',
     RATE_LIMIT_BURST: process.env.RATE_LIMIT_BURST ?? '10',
+    SUGGESTION_RATE_LIMIT_REQUESTS_PER_MINUTE:
+      process.env.SUGGESTION_RATE_LIMIT_REQUESTS_PER_MINUTE ?? '60',
+    SUGGESTION_RATE_LIMIT_BURST: process.env.SUGGESTION_RATE_LIMIT_BURST ?? '20',
     LINZ_ADDRESS_QUERY_URL: process.env.LINZ_ADDRESS_QUERY_URL ?? '',
     LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
   },

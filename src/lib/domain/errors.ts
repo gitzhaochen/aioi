@@ -31,6 +31,13 @@ export class GeocoderUnavailableError extends AppError {
   }
 }
 
+export class AddressSuggestionUnavailableError extends AppError {
+  constructor(message = 'Address suggestions are temporarily unavailable.') {
+    super('SUGGESTIONS_UNAVAILABLE', message, 503);
+    this.name = 'AddressSuggestionUnavailableError';
+  }
+}
+
 export class PayloadTooLargeError extends AppError {
   constructor() {
     super('PAYLOAD_TOO_LARGE', 'The request body is too large.', 413);

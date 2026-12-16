@@ -8,9 +8,12 @@ export interface AppConfig {
   allowedOrigins: string[];
   rateLimitRequestsPerMinute: number;
   rateLimitBurst: number;
+  suggestionRateLimitRequestsPerMinute: number;
+  suggestionRateLimitBurst: number;
   geocoderQueryUrl: string;
   logLevel: LogLevel;
   googleMapsEmbedApiKey: string | null;
+  placeAutocompleteEnabled: boolean;
 }
 
 /**
@@ -23,10 +26,13 @@ export interface AppConfig {
 const buildTimeEnv: NodeJS.ProcessEnv = {
   NODE_ENV: process.env.NODE_ENV,
   GOOGLE_MAPS_EMBED_API_KEY: process.env.GOOGLE_MAPS_EMBED_API_KEY,
+  GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY,
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
   ZONE_TIE_BREAK: process.env.ZONE_TIE_BREAK,
   RATE_LIMIT_REQUESTS_PER_MINUTE: process.env.RATE_LIMIT_REQUESTS_PER_MINUTE,
   RATE_LIMIT_BURST: process.env.RATE_LIMIT_BURST,
+  SUGGESTION_RATE_LIMIT_REQUESTS_PER_MINUTE: process.env.SUGGESTION_RATE_LIMIT_REQUESTS_PER_MINUTE,
+  SUGGESTION_RATE_LIMIT_BURST: process.env.SUGGESTION_RATE_LIMIT_BURST,
   LINZ_ADDRESS_QUERY_URL: process.env.LINZ_ADDRESS_QUERY_URL,
   LOG_LEVEL: process.env.LOG_LEVEL,
 };
@@ -72,8 +78,22 @@ export function readConfig(env: NodeJS.ProcessEnv = buildTimeEnv): AppConfig {
     allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
     rateLimitRequestsPerMinute: parsePositiveInteger(env.RATE_LIMIT_REQUESTS_PER_MINUTE, 30),
     rateLimitBurst: parsePositiveInteger(env.RATE_LIMIT_BURST, 10),
+    suggestionRateLimitRequestsPerMinute: parsePositiveInteger(
+      env.SUGGESTION_RATE_LIMIT_REQUESTS_PER_MINUTE,
+      60,
+    ),
+    suggestionRateLimitBurst: parsePositiveInteger(env.SUGGESTION_RATE_LIMIT_BURST, 20),
     geocoderQueryUrl: env.LINZ_ADDRESS_QUERY_URL?.trim() || DEFAULT_LINZ_QUERY_URL,
     logLevel: parseLogLevel(env.LOG_LEVEL),
     googleMapsEmbedApiKey: env.GOOGLE_MAPS_EMBED_API_KEY?.trim() || null,
+    placeAutocompleteEnabled: Boolean(env.GOOGLE_PLACES_API_KEY?.trim()),
   };
+}
+
+/**
+ * Server-only Places key for address suggestions. Never add this value to the
+ * AppConfig object or pass it to a client component.
+ */
+export function readGooglePlacesApiKey(env: NodeJS.ProcessEnv = buildTimeEnv): string | null {
+  return env.GOOGLE_PLACES_API_KEY?.trim() || null;
 }

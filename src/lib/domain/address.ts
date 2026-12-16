@@ -2,6 +2,7 @@ export type AddressValidationResult =
   { ok: true; value: string } | { ok: false; code: string; message: string };
 
 const MAX_ADDRESS_LENGTH = 200;
+const MIN_SUGGESTION_QUERY_LENGTH = 3;
 
 /**
  * Request-level address validation. Deeper trust decisions (geocoder
@@ -41,4 +42,22 @@ export function validateAddressInput(raw: unknown): AddressValidationResult {
     };
   }
   return { ok: true, value };
+}
+
+/**
+ * Autocomplete queries are partial addresses, so they use the same character
+ * safety rules but a minimum length to avoid a Google Places request for every
+ * first keystroke.
+ */
+export function validateSuggestionQuery(raw: unknown): AddressValidationResult {
+  const base = validateAddressInput(raw);
+  if (!base.ok) return base;
+  if (base.value.length < MIN_SUGGESTION_QUERY_LENGTH) {
+    return {
+      ok: false,
+      code: 'QUERY_TOO_SHORT',
+      message: `Type at least ${MIN_SUGGESTION_QUERY_LENGTH} characters for address suggestions.`,
+    };
+  }
+  return base;
 }

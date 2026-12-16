@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { AddressSuggestionProvider } from '@/lib/address-suggestions/types';
 import type { Dataset } from '@/lib/domain/types';
 import { loadDatasetFromDirectory } from '@/lib/domain/dataset';
 import { createLocateService, type LocateService } from '@/lib/domain/locate';
@@ -32,6 +33,8 @@ export interface TestRuntimeOptions {
   geocoder?: Geocoder;
   config?: Partial<AppConfig>;
   rateLimiter?: RateLimiter;
+  suggestionRateLimiter?: RateLimiter;
+  addressSuggestions?: AddressSuggestionProvider | null;
   now?: Date;
 }
 
@@ -51,6 +54,8 @@ export function createTestRuntime(options: TestRuntimeOptions = {}): TestRuntime
     NODE_ENV: 'test',
     RATE_LIMIT_REQUESTS_PER_MINUTE: '600',
     RATE_LIMIT_BURST: '100',
+    SUGGESTION_RATE_LIMIT_REQUESTS_PER_MINUTE: '600',
+    SUGGESTION_RATE_LIMIT_BURST: '100',
     LOG_LEVEL: 'debug',
   };
   const baseConfig = readConfig(env);
@@ -83,6 +88,13 @@ export function createTestRuntime(options: TestRuntimeOptions = {}): TestRuntime
           requestsPerMinute: config.rateLimitRequestsPerMinute,
           burst: config.rateLimitBurst,
         }),
+      suggestionRateLimiter:
+        options.suggestionRateLimiter ??
+        new TokenBucketRateLimiter({
+          requestsPerMinute: config.suggestionRateLimitRequestsPerMinute,
+          burst: config.suggestionRateLimitBurst,
+        }),
+      addressSuggestions: options.addressSuggestions ?? null,
       dataset,
       datasetError: options.datasetError ?? null,
       service,

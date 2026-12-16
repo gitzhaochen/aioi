@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { HealthResponse, LocateResponse } from '../api-types';
+import type { AddressSuggestionsResponse, HealthResponse, LocateResponse } from '../api-types';
 import {
   AppError,
   PayloadTooLargeError,
@@ -7,7 +7,7 @@ import {
   ValidationError,
 } from '../domain/errors';
 import { countIssuesBySeverity } from '../domain/dataset';
-import { validateAddressInput } from '../domain/address';
+import { validateAddressInput, validateSuggestionQuery } from '../domain/address';
 import { isRecord } from '../domain/guards';
 import type { ApiRuntime } from './runtime';
 import { getRuntime } from './runtime';
@@ -16,6 +16,7 @@ import { apiSecurityHeaders, corsHeaders, decideOrigin, getClientIp } from './co
 const MAX_BODY_BYTES = 4096;
 const ALLOWED_LOCATE_METHODS = 'POST, OPTIONS';
 const ALLOWED_HEALTH_METHODS = 'GET, OPTIONS';
+const ALLOWED_SUGGESTION_METHODS = 'POST, OPTIONS';
 
 function jsonResponse(
   request: Request,
@@ -80,6 +81,31 @@ async function readLimitedText(request: Request, maxBytes: number): Promise<stri
     offset += chunk.byteLength;
   }
   return new TextDecoder().decode(combined);
+}
+
+async function readSingleFieldJson(request: Request, field: string): Promise<unknown> {
+  const contentType = (request.headers.get('content-type') ?? '')
+    .split(';')[0]
+    ?.trim()
+    .toLowerCase();
+  if (contentType !== 'application/json') {
+    throw new UnsupportedMediaTypeError();
+  }
+
+  const text = await readLimitedText(request, MAX_BODY_BYTES);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new AppError('INVALID_JSON', 'Request body must be valid JSON.', 400);
+  }
+  if (!isRecord(parsed)) {
+    throw new AppError('INVALID_REQUEST', 'Request body must be a JSON object.', 400);
+  }
+  if (Object.keys(parsed).some((key) => key !== field)) {
+    throw new AppError('INVALID_REQUEST', `Only the "${field}" field is accepted.`, 400);
+  }
+  return parsed[field];
 }
 
 function rejectsOrigin(
@@ -164,29 +190,8 @@ export async function handleLocateRequest(
       );
     }
 
-    const contentType = (request.headers.get('content-type') ?? '')
-      .split(';')[0]
-      ?.trim()
-      .toLowerCase();
-    if (contentType !== 'application/json') {
-      throw new UnsupportedMediaTypeError();
-    }
-
-    const text = await readLimitedText(request, MAX_BODY_BYTES);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new AppError('INVALID_JSON', 'Request body must be valid JSON.', 400);
-    }
-    if (!isRecord(parsed)) {
-      throw new AppError('INVALID_REQUEST', 'Request body must be a JSON object.', 400);
-    }
-    if (Object.keys(parsed).some((key) => key !== 'address')) {
-      throw new AppError('INVALID_REQUEST', 'Only the "address" field is accepted.', 400);
-    }
-
-    const validation = validateAddressInput(parsed.address);
+    const parsedAddress = await readSingleFieldJson(request, 'address');
+    const validation = validateAddressInput(parsedAddress);
     if (!validation.ok) {
       throw new ValidationError(validation.code, validation.message);
     }
@@ -230,6 +235,109 @@ export async function handleLocateRequest(
     }
 
     runtime.logger.error('locate_internal_error', {
+      requestId,
+      statusCode: 500,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+      durationMs: durationMs(startedAt),
+    });
+    return jsonResponse(
+      request,
+      requestId,
+      origin,
+      500,
+      errorBody(requestId, 'INTERNAL_ERROR', 'An unexpected error occurred.'),
+    );
+  }
+}
+
+export async function handleAddressSuggestionsRequest(
+  request: Request,
+  runtime: ApiRuntime = getRuntime(),
+): Promise<Response> {
+  const requestId = randomUUID();
+  const startedAt = performance.now();
+
+  const rejection = rejectsOrigin(request, runtime, requestId, startedAt);
+  if (rejection) return rejection;
+  const origin = decideOrigin(request, runtime.config.allowedOrigins).origin;
+
+  if (request.method !== 'POST') {
+    return methodNotAllowedResponse(request, runtime, requestId, ALLOWED_SUGGESTION_METHODS);
+  }
+
+  if (!runtime.addressSuggestions) {
+    runtime.logger.warn('address_suggestions_unavailable', {
+      requestId,
+      durationMs: durationMs(startedAt),
+    });
+    return jsonResponse(
+      request,
+      requestId,
+      origin,
+      503,
+      errorBody(
+        requestId,
+        'SUGGESTIONS_UNAVAILABLE',
+        'Address suggestions are not available. Enter the address manually.',
+      ),
+    );
+  }
+
+  try {
+    const rateLimit = runtime.suggestionRateLimiter.consume(getClientIp(request));
+    if (!rateLimit.allowed) {
+      runtime.logger.warn('address_suggestions_rate_limited', {
+        requestId,
+        statusCode: 429,
+        retryAfterSeconds: rateLimit.retryAfterSeconds,
+        durationMs: durationMs(startedAt),
+      });
+      return jsonResponse(
+        request,
+        requestId,
+        origin,
+        429,
+        errorBody(requestId, 'RATE_LIMITED', 'Too many requests. Please try again shortly.'),
+        { 'retry-after': String(rateLimit.retryAfterSeconds) },
+      );
+    }
+
+    const query = await readSingleFieldJson(request, 'query');
+    const validation = validateSuggestionQuery(query);
+    if (!validation.ok) {
+      throw new ValidationError(validation.code, validation.message);
+    }
+
+    const suggestions = await runtime.addressSuggestions.suggest(validation.value);
+    runtime.logger.info('address_suggestions_completed', {
+      requestId,
+      statusCode: 200,
+      count: suggestions.length,
+      durationMs: durationMs(startedAt),
+    });
+
+    const body: AddressSuggestionsResponse = { requestId, suggestions };
+    return jsonResponse(request, requestId, origin, 200, body);
+  } catch (error) {
+    if (error instanceof AppError) {
+      const fields = {
+        requestId,
+        statusCode: error.httpStatus,
+        code: error.code,
+        durationMs: durationMs(startedAt),
+      };
+      if (error.httpStatus >= 500) runtime.logger.error('address_suggestions_failed', fields);
+      else runtime.logger.warn('address_suggestions_rejected', fields);
+      return jsonResponse(
+        request,
+        requestId,
+        origin,
+        error.httpStatus,
+        errorBody(requestId, error.code, error.message),
+      );
+    }
+
+    runtime.logger.error('address_suggestions_internal_error', {
       requestId,
       statusCode: 500,
       errorName: error instanceof Error ? error.name : 'UnknownError',
@@ -315,6 +423,13 @@ export function handleHealthOptionsRequest(
   return handleOptionsRequest(request, runtime, ALLOWED_HEALTH_METHODS);
 }
 
+export function handleAddressSuggestionsOptionsRequest(
+  request: Request,
+  runtime: ApiRuntime = getRuntime(),
+): Response {
+  return handleOptionsRequest(request, runtime, ALLOWED_SUGGESTION_METHODS);
+}
+
 function handleOptionsRequest(
   request: Request,
   runtime: ApiRuntime,
@@ -350,4 +465,11 @@ export function handleHealthMethodNotAllowedRequest(
   runtime: ApiRuntime = getRuntime(),
 ): Response {
   return methodNotAllowedResponse(request, runtime, randomUUID(), ALLOWED_HEALTH_METHODS);
+}
+
+export function handleAddressSuggestionsMethodNotAllowedRequest(
+  request: Request,
+  runtime: ApiRuntime = getRuntime(),
+): Response {
+  return methodNotAllowedResponse(request, runtime, randomUUID(), ALLOWED_SUGGESTION_METHODS);
 }

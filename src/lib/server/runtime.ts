@@ -2,7 +2,9 @@ import type { Dataset } from '../domain/types';
 import { createLocateService, type LocateService } from '../domain/locate';
 import { CachingGeocoder } from '../geocoding/cache';
 import { LinzGeocoder } from '../geocoding/linz';
-import { readConfig, type AppConfig } from './config';
+import { GooglePlacesAddressSuggestions } from '../address-suggestions/google';
+import type { AddressSuggestionProvider } from '../address-suggestions/types';
+import { readConfig, readGooglePlacesApiKey, type AppConfig } from './config';
 import { loadBundledDataset } from './bundled-data';
 import { Logger } from './logger';
 import { TokenBucketRateLimiter, type RateLimiter } from './rate-limiter';
@@ -11,6 +13,8 @@ export interface ApiRuntime {
   config: AppConfig;
   logger: Logger;
   rateLimiter: RateLimiter;
+  suggestionRateLimiter: RateLimiter;
+  addressSuggestions: AddressSuggestionProvider | null;
   dataset: Dataset | null;
   datasetError: Error | null;
   service: LocateService | null;
@@ -22,6 +26,7 @@ let runtime: ApiRuntime | null = null;
 
 export function buildRuntime(env?: NodeJS.ProcessEnv): ApiRuntime {
   const config = readConfig(env);
+  const placesApiKey = readGooglePlacesApiKey(env);
   const logger = new Logger(config.logLevel);
   const now = (): Date => new Date();
   let dataset: Dataset | null = null;
@@ -52,6 +57,13 @@ export function buildRuntime(env?: NodeJS.ProcessEnv): ApiRuntime {
       requestsPerMinute: config.rateLimitRequestsPerMinute,
       burst: config.rateLimitBurst,
     }),
+    suggestionRateLimiter: new TokenBucketRateLimiter({
+      requestsPerMinute: config.suggestionRateLimitRequestsPerMinute,
+      burst: config.suggestionRateLimitBurst,
+    }),
+    addressSuggestions: placesApiKey
+      ? new GooglePlacesAddressSuggestions({ apiKey: placesApiKey })
+      : null,
     dataset,
     datasetError,
     service,

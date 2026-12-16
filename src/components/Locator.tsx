@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { LocateResponse } from '@/lib/api-types';
+import type { AddressSuggestion, LocateResponse } from '@/lib/api-types';
 
 interface LocatorProps {
   googleMapsEmbedApiKey: string | null;
+  placeAutocompleteEnabled: boolean;
 }
 
 type ViewState =
@@ -15,6 +16,41 @@ type ViewState =
 
 const EXAMPLE_ADDRESS = '1 Queen Street, Auckland Central, Auckland 1010';
 const MAX_ADDRESS_LENGTH = 200;
+const MIN_SUGGESTION_QUERY_LENGTH = 3;
+const SUGGESTION_DEBOUNCE_MS = 300;
+const SUGGESTION_BLUR_CLOSE_MS = 150;
+const SUGGESTION_LIST_ID = 'address-suggestions';
+
+type SuggestionStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+function suggestionOptionId(index: number): string {
+  return `address-suggestion-${index}`;
+}
+
+function parseSuggestions(payload: unknown): AddressSuggestion[] | null {
+  if (typeof payload !== 'object' || payload === null || !('suggestions' in payload)) return null;
+  const raw = (payload as { suggestions?: unknown }).suggestions;
+  if (!Array.isArray(raw)) return null;
+
+  const valid: AddressSuggestion[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const candidate = item as Record<string, unknown>;
+    if (typeof candidate.placeId !== 'string' || typeof candidate.label !== 'string') continue;
+    if (candidate.label.trim().length === 0) continue;
+    valid.push({
+      placeId: candidate.placeId,
+      label: candidate.label,
+      primaryText:
+        typeof candidate.primaryText === 'string' && candidate.primaryText.trim().length > 0
+          ? candidate.primaryText
+          : candidate.label,
+      secondaryText: typeof candidate.secondaryText === 'string' ? candidate.secondaryText : '',
+    });
+    if (valid.length === 5) break;
+  }
+  return valid;
+}
 
 function validateClientAddress(raw: string): string | null {
   const value = raw.trim();
@@ -57,16 +93,86 @@ function MapEmbed({
   );
 }
 
-export default function Locator({ googleMapsEmbedApiKey }: LocatorProps) {
+function SuggestionList({
+  suggestions,
+  activeIndex,
+  onActive,
+  onSelect,
+}: {
+  suggestions: AddressSuggestion[];
+  activeIndex: number;
+  onActive: (index: number) => void;
+  onSelect: (suggestion: AddressSuggestion) => void;
+}) {
+  return (
+    <div className="suggestion-panel">
+      <div
+        id={SUGGESTION_LIST_ID}
+        role="listbox"
+        aria-label="Address suggestions"
+        className="suggestion-list"
+      >
+        {suggestions.map((suggestion, index) => (
+          <button
+            key={`${suggestion.placeId}-${index}`}
+            id={suggestionOptionId(index)}
+            type="button"
+            role="option"
+            aria-label={suggestion.label}
+            aria-selected={index === activeIndex}
+            tabIndex={-1}
+            className="suggestion-option"
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseEnter={() => onActive(index)}
+            onClick={() => onSelect(suggestion)}
+          >
+            <span className="suggestion-primary">{suggestion.primaryText}</span>
+            {suggestion.secondaryText ? (
+              <span className="suggestion-secondary">{suggestion.secondaryText}</span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+      <p className="suggestion-attribution">
+        Powered by{' '}
+        <a href="https://maps.google.com/" target="_blank" rel="noreferrer">
+          Google Maps
+        </a>
+      </p>
+    </div>
+  );
+}
+
+export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnabled }: LocatorProps) {
   const [input, setInput] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [state, setState] = useState<ViewState>({ kind: 'idle' });
+  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const [suggestionStatus, setSuggestionStatus] = useState<SuggestionStatus>('idle');
   const abortRef = useRef<AbortController | null>(null);
   const sequenceRef = useRef(0);
+  const suggestionAbortRef = useRef<AbortController | null>(null);
+  const suggestionSequenceRef = useRef(0);
+  const suggestionTimerRef = useRef<number | null>(null);
+  const suggestionBlurTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const loading = state.kind === 'loading';
+  const showSuggestions = placeAutocompleteEnabled && suggestionsOpen && suggestions.length > 0;
+  const suggestionStatusText = !placeAutocompleteEnabled
+    ? null
+    : suggestionStatus === 'loading'
+      ? 'Searching addresses…'
+      : suggestionStatus === 'error'
+        ? 'Address suggestions are unavailable. You can still enter the full address and search.'
+        : suggestionStatus === 'ready' &&
+            suggestions.length === 0 &&
+            input.trim().length >= MIN_SUGGESTION_QUERY_LENGTH
+          ? 'No matching addresses. You can still enter the full address and search.'
+          : null;
 
   useEffect(() => {
     if (state.kind === 'result' || state.kind === 'error') {
@@ -74,14 +180,187 @@ export default function Locator({ googleMapsEmbedApiKey }: LocatorProps) {
     }
   }, [state]);
 
+  useEffect(() => {
+    if (!showSuggestions || activeSuggestion < 0) return;
+    document
+      .getElementById(suggestionOptionId(activeSuggestion))
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [activeSuggestion, showSuggestions]);
+
   useEffect(
     () => () => {
+      sequenceRef.current += 1;
+      suggestionSequenceRef.current += 1;
       abortRef.current?.abort();
+      suggestionAbortRef.current?.abort();
+      if (suggestionTimerRef.current !== null) {
+        window.clearTimeout(suggestionTimerRef.current);
+      }
+      if (suggestionBlurTimerRef.current !== null) {
+        window.clearTimeout(suggestionBlurTimerRef.current);
+      }
     },
     [],
   );
 
+  function clearSuggestionTimer(): void {
+    if (suggestionTimerRef.current !== null) {
+      window.clearTimeout(suggestionTimerRef.current);
+      suggestionTimerRef.current = null;
+    }
+  }
+
+  function clearSuggestionBlurTimer(): void {
+    if (suggestionBlurTimerRef.current !== null) {
+      window.clearTimeout(suggestionBlurTimerRef.current);
+      suggestionBlurTimerRef.current = null;
+    }
+  }
+
+  function invalidateSuggestionRequest(): void {
+    suggestionSequenceRef.current += 1;
+    suggestionAbortRef.current?.abort();
+  }
+
+  function closeSuggestionList(): void {
+    clearSuggestionTimer();
+    clearSuggestionBlurTimer();
+    invalidateSuggestionRequest();
+    setSuggestions([]);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+    setSuggestionStatus('idle');
+  }
+
+  function scheduleSuggestions(value: string): void {
+    if (!placeAutocompleteEnabled) return;
+    clearSuggestionBlurTimer();
+    invalidateSuggestionRequest();
+    setSuggestions([]);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+    setSuggestionStatus('idle');
+
+    const query = value.trim();
+    if (query.length < MIN_SUGGESTION_QUERY_LENGTH || !/\p{L}/u.test(query)) return;
+
+    const sequence = suggestionSequenceRef.current;
+    suggestionTimerRef.current = window.setTimeout(() => {
+      suggestionTimerRef.current = null;
+      void loadSuggestions(query, sequence);
+    }, SUGGESTION_DEBOUNCE_MS);
+  }
+
+  async function loadSuggestions(query: string, sequence: number): Promise<void> {
+    if (sequence !== suggestionSequenceRef.current) return;
+
+    const controller = new AbortController();
+    suggestionAbortRef.current = controller;
+    setSuggestionStatus('loading');
+    const timeout = window.setTimeout(() => controller.abort(), 4000);
+
+    try {
+      const response = await fetch('/v1/address-suggestions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (sequence !== suggestionSequenceRef.current) return;
+
+      if (!response.ok) {
+        setSuggestions([]);
+        setSuggestionsOpen(false);
+        setActiveSuggestion(-1);
+        setSuggestionStatus('error');
+        return;
+      }
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+      if (sequence !== suggestionSequenceRef.current) return;
+
+      const parsed = parseSuggestions(payload);
+      if (parsed === null) {
+        setSuggestions([]);
+        setSuggestionsOpen(false);
+        setActiveSuggestion(-1);
+        setSuggestionStatus('error');
+        return;
+      }
+      if (document.activeElement !== inputRef.current) return;
+
+      setSuggestions(parsed);
+      setSuggestionsOpen(parsed.length > 0);
+      setActiveSuggestion(-1);
+      setSuggestionStatus('ready');
+    } catch {
+      if (sequence !== suggestionSequenceRef.current) return;
+      setSuggestions([]);
+      setSuggestionsOpen(false);
+      setActiveSuggestion(-1);
+      setSuggestionStatus('error');
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  function handleAddressChange(value: string): void {
+    setInput(value);
+    if (fieldError) setFieldError(null);
+    scheduleSuggestions(value);
+  }
+
+  function selectSuggestion(suggestion: AddressSuggestion): void {
+    closeSuggestionList();
+    setInput(suggestion.label);
+    setFieldError(null);
+    inputRef.current?.focus();
+  }
+
+  function handleAddressKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void {
+    if (!showSuggestions) return;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveSuggestion((current) => (current + 1) % suggestions.length);
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveSuggestion((current) => (current <= 0 ? suggestions.length - 1 : current - 1));
+      return;
+    }
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') event.preventDefault();
+      closeSuggestionList();
+      return;
+    }
+    if (event.key === 'Enter' && activeSuggestion >= 0) {
+      const suggestion = suggestions[activeSuggestion];
+      if (suggestion) {
+        event.preventDefault();
+        selectSuggestion(suggestion);
+      }
+    }
+  }
+
+  function handleAddressBlur(): void {
+    clearSuggestionBlurTimer();
+    suggestionBlurTimerRef.current = window.setTimeout(() => {
+      setSuggestionsOpen(false);
+      setActiveSuggestion(-1);
+      setSuggestionStatus('idle');
+    }, SUGGESTION_BLUR_CLOSE_MS);
+  }
+
   async function runLocate(address: string): Promise<void> {
+    closeSuggestionList();
     const validation = validateClientAddress(address);
     if (validation) {
       setFieldError(validation);
@@ -172,6 +451,7 @@ export default function Locator({ googleMapsEmbedApiKey }: LocatorProps) {
   }
 
   function useExample(): void {
+    closeSuggestionList();
     setInput(EXAMPLE_ADDRESS);
     setFieldError(null);
     inputRef.current?.focus();
@@ -201,27 +481,66 @@ export default function Locator({ googleMapsEmbedApiKey }: LocatorProps) {
           <div className="field">
             <label htmlFor="address">Street address</label>
             <p id="address-help" className="help">
-              Include the street number, street, suburb and city where possible, for example 1 Queen
-              Street, Auckland Central, Auckland 1010.
+              {placeAutocompleteEnabled
+                ? 'Start typing to choose a Google address suggestion, or enter the full address. Include the street number, street, suburb and city.'
+                : 'Include the street number, street, suburb and city where possible, for example 1 Queen Street, Auckland Central, Auckland 1010.'}
             </p>
-            <input
-              ref={inputRef}
-              id="address"
-              name="address"
-              type="text"
-              autoComplete="street-address"
-              placeholder="Start typing a New Zealand address"
-              maxLength={MAX_ADDRESS_LENGTH}
-              value={input}
-              onChange={(event) => {
-                setInput(event.target.value);
-                if (fieldError) setFieldError(null);
-              }}
-              aria-invalid={fieldError ? 'true' : undefined}
-              aria-describedby={fieldError ? 'address-help address-error' : 'address-help'}
-              disabled={loading}
-              required
-            />
+            <div className="autocomplete">
+              <input
+                ref={inputRef}
+                id="address"
+                name="address"
+                type="text"
+                role={placeAutocompleteEnabled ? 'combobox' : undefined}
+                autoComplete={placeAutocompleteEnabled ? 'off' : 'street-address'}
+                aria-autocomplete={placeAutocompleteEnabled ? 'list' : undefined}
+                aria-haspopup={placeAutocompleteEnabled ? 'listbox' : undefined}
+                aria-expanded={placeAutocompleteEnabled ? showSuggestions : undefined}
+                aria-controls={
+                  placeAutocompleteEnabled && showSuggestions ? SUGGESTION_LIST_ID : undefined
+                }
+                aria-activedescendant={
+                  placeAutocompleteEnabled && showSuggestions && activeSuggestion >= 0
+                    ? suggestionOptionId(activeSuggestion)
+                    : undefined
+                }
+                placeholder="Start typing a New Zealand address"
+                maxLength={MAX_ADDRESS_LENGTH}
+                value={input}
+                onChange={(event) => handleAddressChange(event.target.value)}
+                onKeyDown={placeAutocompleteEnabled ? handleAddressKeyDown : undefined}
+                onFocus={placeAutocompleteEnabled ? clearSuggestionBlurTimer : undefined}
+                onBlur={placeAutocompleteEnabled ? handleAddressBlur : undefined}
+                aria-invalid={fieldError ? 'true' : undefined}
+                aria-describedby={[
+                  'address-help',
+                  fieldError ? 'address-error' : null,
+                  placeAutocompleteEnabled ? 'address-suggestion-status' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                disabled={loading}
+                required
+              />
+              {showSuggestions ? (
+                <SuggestionList
+                  suggestions={suggestions}
+                  activeIndex={activeSuggestion}
+                  onActive={setActiveSuggestion}
+                  onSelect={selectSuggestion}
+                />
+              ) : null}
+            </div>
+            {placeAutocompleteEnabled ? (
+              <p
+                id="address-suggestion-status"
+                className="suggestion-status"
+                role="status"
+                aria-live="polite"
+              >
+                {suggestionStatusText}
+              </p>
+            ) : null}
             {fieldError ? (
               <p id="address-error" className="field-error" role="alert">
                 {fieldError}
