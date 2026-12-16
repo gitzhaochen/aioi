@@ -629,21 +629,6 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
           <h2 id="locator-title" className="lookup-title">
             Incident address
           </h2>
-          <button
-            type="button"
-            className="button button-secondary button-compact"
-            onClick={() => void handleUseCurrentLocation()}
-            disabled={busy}
-            aria-busy={locating || undefined}
-            aria-describedby={locationError ? 'location-error' : undefined}
-          >
-            {locating ? (
-              <span className="spinner" aria-hidden="true" />
-            ) : (
-              <Icon name="locate" size={16} />
-            )}
-            {locating ? 'Locating…' : 'Use current location'}
-          </button>
         </div>
 
         <form className="lookup-form" onSubmit={handleSubmit} noValidate>
@@ -713,17 +698,23 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
                   />
                 ) : null}
               </div>
-              <button type="submit" className="button button-primary lookup-submit" disabled={busy}>
-                {state.kind === 'loading' ? (
+              <button
+                type="button"
+                className="button button-secondary field-location-button"
+                onClick={() => void handleUseCurrentLocation()}
+                disabled={busy}
+                aria-busy={locating || undefined}
+                aria-label={locating ? 'Locating your current location' : 'Use current location'}
+                aria-describedby={locationError ? 'location-error' : undefined}
+              >
+                {locating ? (
                   <span className="spinner" aria-hidden="true" />
                 ) : (
-                  <Icon name="search" size={20} />
+                  <Icon name="locate" size={16} />
                 )}
-                {state.kind === 'loading'
-                  ? state.source === 'location'
-                    ? 'Checking location…'
-                    : 'Checking address…'
-                  : 'Find approved repairers'}
+                <span className="field-location-label">
+                  {locating ? 'Locating…' : 'Use current location'}
+                </span>
               </button>
             </div>
 
@@ -755,6 +746,18 @@ export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: 
               </p>
             ) : null}
           </div>
+          <button type="submit" className="button button-primary lookup-submit" disabled={busy}>
+            {state.kind === 'loading' ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="search" size={20} />
+            )}
+            {state.kind === 'loading'
+              ? state.source === 'location'
+                ? 'Checking location…'
+                : 'Checking address…'
+              : 'Find approved repairers'}
+          </button>
         </form>
       </div>
 

@@ -427,8 +427,16 @@ p {
   letter-spacing: 0.2px;
 }
 
-.lookup-submit {
+.field-location-button {
   flex: 0 0 auto;
+  gap: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.lookup-submit {
+  width: 100%;
 }
 
 .field-help,
@@ -1147,13 +1155,13 @@ p {
     align-items: flex-start;
   }
 
-  .field-row {
-    flex-direction: column;
-    align-items: stretch;
+  .field-location-label {
+    display: none;
   }
 
-  .lookup-submit {
-    width: 100%;
+  .field-location-button {
+    min-width: 40px;
+    padding: 10px;
   }
 
   .summary-header {
