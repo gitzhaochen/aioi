@@ -4,6 +4,7 @@ import { getClientIp } from './lib/server/cors';
 import { TokenBucketRateLimiter } from './lib/server/rate-limiter';
 
 const rateLimitConfig = readConfig();
+const mapsEnabled = Boolean(rateLimitConfig.googleMapsApiKey);
 const pageRateLimiter = new TokenBucketRateLimiter({
   requestsPerMinute: rateLimitConfig.rateLimitRequestsPerMinute,
   burst: rateLimitConfig.rateLimitBurst,
@@ -39,14 +40,24 @@ export function proxy(_request: NextRequest) {
   const isDevelopment = process.env.NODE_ENV === 'development';
   const policy = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ''}`,
-    // React/Next development tooling applies inline styles; production uses a
-    // per-request nonce for styles as well as scripts.
-    isDevelopment ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
-    "img-src 'self' data: blob:",
-    "font-src 'self'",
-    "connect-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${
+      isDevelopment || mapsEnabled ? " 'unsafe-eval'" : ''
+    }${mapsEnabled ? ' blob: https://maps.googleapis.com https://maps.gstatic.com' : ''}`,
+    // React/Next development tooling and Google Maps use inline styles. With
+    // the optional map enabled, production has to allow inline styles without
+    // a nonce (Maps injects them from its own script).
+    isDevelopment || mapsEnabled
+      ? "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+      : `style-src 'self' 'nonce-${nonce}'`,
+    `img-src 'self' data: blob:${
+      mapsEnabled ? ' https://*.googleapis.com https://*.gstatic.com https://*.google.com' : ''
+    }`,
+    `font-src 'self'${mapsEnabled ? ' https://fonts.gstatic.com' : ''}`,
+    `connect-src 'self'${
+      mapsEnabled ? ' https://*.googleapis.com https://*.gstatic.com https://*.google.com' : ''
+    }`,
     'frame-src https://www.google.com https://maps.google.com',
+    ...(mapsEnabled ? ["worker-src 'self' blob:"] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

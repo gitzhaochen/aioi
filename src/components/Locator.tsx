@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AddressSuggestion, LocateResponse } from '@/lib/api-types';
 import { isInNewZealand } from '@/lib/domain/geo';
+import ResultMap from './ResultMap';
 
 interface LocatorProps {
-  googleMapsEmbedApiKey: string | null;
+  googleMapsApiKey: string | null;
   placeAutocompleteEnabled: boolean;
 }
 
@@ -99,32 +100,6 @@ function formatDistance(distanceKm: number): string {
   return `${distanceKm.toFixed(2)} km`;
 }
 
-function MapEmbed({
-  apiKey,
-  lat,
-  lon,
-  label,
-}: {
-  apiKey: string;
-  lat: number;
-  lon: number;
-  label: string;
-}) {
-  const src = `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(
-    apiKey,
-  )}&q=${lat},${lon}&zoom=14&language=en`;
-  return (
-    <div className="map-frame">
-      <iframe
-        src={src}
-        title={`Google map showing ${label}`}
-        loading="lazy"
-        referrerPolicy="no-referrer-when-downgrade"
-      />
-    </div>
-  );
-}
-
 function SuggestionList({
   suggestions,
   activeIndex,
@@ -175,7 +150,7 @@ function SuggestionList({
   );
 }
 
-export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnabled }: LocatorProps) {
+export default function Locator({ googleMapsApiKey, placeAutocompleteEnabled }: LocatorProps) {
   const [input, setInput] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [state, setState] = useState<ViewState>({ kind: 'idle' });
@@ -724,7 +699,7 @@ export default function Locator({ googleMapsEmbedApiKey, placeAutocompleteEnable
           <Result
             data={state.data}
             headingRef={resultHeadingRef}
-            mapApiKey={googleMapsEmbedApiKey}
+            mapApiKey={googleMapsApiKey}
             onChooseCandidate={chooseCandidate}
           />
         ) : null}
@@ -864,11 +839,11 @@ function Result({
           </dl>
 
           {mapApiKey ? (
-            <MapEmbed
+            <ResultMap
               apiKey={mapApiKey}
-              lat={location.lat}
-              lon={location.lon}
-              label={address.matched ?? 'the matched address'}
+              addressLabel={address.matched ?? address.input}
+              addressLocation={location}
+              repairers={repairers}
             />
           ) : null}
         </>

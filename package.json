@@ -27,6 +27,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@types/google.maps": "^3.67.1",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

@@ -39,8 +39,9 @@
 1. **Google geocoding was far too expensive.** The initial stack choice named Google Maps; using
    Google for the geocoder at 90,000 lookups/month, after 10,000 free monthly events, would cost
    about **$400/month** at $5/1,000. The cost check happened before the geocoder was built, so we
-   switched to LINZ NZ Addresses for geocoding and kept the free Google Maps Embed API for the
-   optional map. This decision is recorded in DESIGN.md.
+   switched to LINZ NZ Addresses for geocoding and kept the optional Google map (originally the free
+   Embed API; later moved to Maps JavaScript for the multi-marker fit, item 7). This decision is
+   recorded in DESIGN.md.
 2. **A partial address returned a wrong-city candidate.** During live testing,
    `10 Ponsonby Road, Ponsonby, Auckland 1011` produced a Karori, Wellington suggestion because
    the fallback prefix query had returned it. The code now requires every supplied suburb/city
@@ -70,6 +71,12 @@
    `upstreamStatus`/`upstreamCode` logging and README troubleshooting without logging the query or
    key. The app request shape is correct; the key's Google Cloud API enablement/restrictions need
    to be corrected.
+7. **The multi-marker map could not stay on the free Embed API.** The Embed API supports only one
+   place per iframe, so showing the incident plus up to three repairers with automatic fit required
+   the browser Maps JavaScript API, a new/renamed browser key configuration, CSP exceptions
+   (`unsafe-eval`, inline styles, Google origins) and paid Dynamic Maps loads. I kept the map
+   opt-in, added a safe error state, and documented the new API/billing/privacy requirements rather
+   than hiding them behind the old Embed setup.
 
 ## 4. What I deliberately did not delegate
 

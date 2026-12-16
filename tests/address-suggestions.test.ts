@@ -396,4 +396,18 @@ describe('address suggestions endpoint', () => {
     expect(config.placeAutocompleteEnabled).toBe(true);
     expect(JSON.stringify(config)).not.toContain('server-secret');
   });
+
+  it('prefers the Maps JavaScript key and falls back to the legacy map key', () => {
+    expect(
+      readConfig({
+        NODE_ENV: 'test',
+        GOOGLE_MAPS_JS_API_KEY: 'new-map-key',
+        GOOGLE_MAPS_EMBED_API_KEY: 'old-map-key',
+      }).googleMapsApiKey,
+    ).toBe('new-map-key');
+    expect(
+      readConfig({ NODE_ENV: 'test', GOOGLE_MAPS_EMBED_API_KEY: 'old-map-key' }).googleMapsApiKey,
+    ).toBe('old-map-key');
+    expect(readConfig({ NODE_ENV: 'test' }).googleMapsApiKey).toBeNull();
+  });
 });

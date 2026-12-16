@@ -484,20 +484,52 @@ input[type='text'][aria-invalid='true'] {
   vertical-align: 0.08em;
 }
 
+.map-figure {
+  margin: 0 0 1.25rem;
+}
+
 .map-frame {
-  height: 18rem;
-  margin-bottom: 1.25rem;
+  position: relative;
+  height: 20rem;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 0.85rem;
   background: #e8efee;
 }
 
-.map-frame iframe {
-  display: block;
+.map-canvas {
   width: 100%;
   height: 100%;
-  border: 0;
+}
+
+.map-canvas-hidden {
+  visibility: hidden;
+}
+
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(232, 239, 238, 0.94);
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.map-overlay-error {
+  color: var(--danger);
+}
+
+.map-caption {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .repairers-section {

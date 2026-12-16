@@ -14,8 +14,9 @@ Amplify; those files are no longer in this tree.
 maintaining a serverless bridge or an infrastructure stack. Next.js keeps the UI, API and domain
 tests in one TypeScript codebase with a fast local loop. LINZ is free and authoritative; using
 Google for geocoding would cost about $400/month at this load. The optional Google Places
-autocomplete is separately priced and is disabled unless its server key is configured; that cost
-is discussed below and in [DESIGN.md](DESIGN.md). The important trade-offs—Sydney
+autocomplete and the interactive Google Maps JavaScript result map are separately priced and are
+disabled unless their separate keys are configured; those costs are discussed below and in
+[DESIGN.md](DESIGN.md). The important trade-offs—Sydney
 hosting instead of the New Zealand region, no API Gateway-style global throttle, and no
 code-managed alarms or AWS Budget—are explained in [DESIGN.md](DESIGN.md).
 
@@ -40,15 +41,20 @@ permission and needs HTTPS (localhost is allowed during development). It matches
 coordinates directly; LINZ reverse-geocodes them only for a display address, so it does not need
 the Google key. The button falls back to a "Current location" label if no address is within 100 m.
 
+To enable the optional result map locally, set `GOOGLE_MAPS_JS_API_KEY` in `.env.local` after
+enabling **Maps JavaScript API** and allowing `http://localhost:3000/*` as an HTTP referrer. The
+legacy `GOOGLE_MAPS_EMBED_API_KEY` name is still read as a fallback. Without a map key, the result
+view simply omits the map.
+
 The `dev` and `build` scripts run `pnpm data:generate` automatically. It recreates
 [`src/generated/reference-data.ts`](src/generated/reference-data.ts) from the unchanged files in
 [`data/`](data/), so the SSR runtime never depends on a writable project directory. The first
 request to a LINZ address takes about 0.5–2 seconds; a warm server process caches positive results
-for its lifetime. Local development needs internet access to LINZ (and to Google if suggestions are
-enabled).
+for its lifetime. Local development needs internet access to LINZ (and to Google if suggestions or
+the result map are enabled).
 
 ```bash
-pnpm test                        # 85 unit/API/data tests, no AWS or network calls
+pnpm test                        # 86 unit/API/data tests, no AWS or network calls
 pnpm lint
 pnpm typecheck
 pnpm format:check
@@ -109,6 +115,11 @@ display. Coordinates, like addresses and IP addresses, are not written to applic
 browser only sends the coordinates after the user grants permission; the page's
 `Permissions-Policy` allows geolocation for its own origin.
 
+When a browser map key is configured, the result map plots the incident location (marker `A`) and
+each recommended repairer (markers `1`–`3`, matching the numbered list below) and uses
+`fitBounds` so the initial view contains all of them. Marker coordinates come from the API
+response; the map is omitted entirely when no browser key is configured.
+
 ```json
 {
   "requestId": "…",
@@ -121,7 +132,14 @@ browser only sends the coordinates after the user grants permission; the page's
   },
   "location": { "lat": -36.843387, "lon": 174.766421 },
   "zone": { "status": "MATCHED", "id": "CEN", "name": "Central Auckland" },
-  "repairers": [{ "id": "R005", "name": "Queen St Motor Body", "distanceKm": 0.63 }]
+  "repairers": [
+    {
+      "id": "R005",
+      "name": "Queen St Motor Body",
+      "location": { "lat": -36.8485, "lon": 174.7633 },
+      "distanceKm": 0.63
+    }
+  ]
 }
 ```
 
@@ -151,12 +169,12 @@ the new Amplify Gen 3 product.)
    request data is processed in Australia rather than New Zealand. Amplify detects Next.js SSR and
    uses the checked-in build spec.
 3. Add environment variables for the branch (all optional). They are read at build time by
-   `next.config.ts` and inlined, so a change needs a new deployment. The Maps Embed key is
-   browser-visible; the Places key is used only by the server route:
+   `next.config.ts` and inlined, so a change needs a new deployment. The Google Maps JavaScript
+   key is browser-visible; the Places key is used only by the server route:
 
    | Variable                                    | Purpose                                                                   |
    | ------------------------------------------- | ------------------------------------------------------------------------- |
-   | `GOOGLE_MAPS_EMBED_API_KEY`                 | Optional Google Maps Embed map; the key is browser-visible by design.     |
+   | `GOOGLE_MAPS_JS_API_KEY`                    | Optional browser-visible Maps JavaScript API key for the result map.      |
    | `GOOGLE_PLACES_API_KEY`                     | Optional server-only Places API (New) key for address suggestions.        |
    | `ZONE_TIE_BREAK`                            | `area` (default), `zone-id` or `document-order`.                          |
    | `ALLOWED_ORIGINS`                           | Extra comma-separated browser origins allowed to call `/v1/*`.            |
@@ -167,18 +185,22 @@ the new Amplify Gen 3 product.)
    | `LINZ_ADDRESS_QUERY_URL`                    | Override for a local/mocked geocoder endpoint. Default is LINZ's service. |
    | `LOG_LEVEL`                                 | `debug`, `info` (default), `warn` or `error`.                             |
 
+   The historical name `GOOGLE_MAPS_EMBED_API_KEY` is still accepted as a fallback for the browser
+   map key, so existing Amplify environments can keep working while the variable is renamed.
+
 4. Deploy. The build runs `pnpm install --frozen-lockfile`, then `pnpm build`; the build script
    regenerates the bundled data. Amplify serves the Next.js output from `.next` and gives the branch an
    `https://<branch>.<app-id>.amplifyapp.com` URL. Pushes to the connected branch rebuild
    automatically.
-5. For the optional map, restrict the Google Maps Embed key in Google Cloud Console to the **Maps
-   Embed API** and to HTTP referrers `https://<your-amplify-domain>/*` (plus
-   `http://localhost:3000/*` for local work).
+5. For the optional map, enable **Maps JavaScript API** for the browser key, restrict the key to
+   that API, and add HTTP referrers `https://<your-amplify-domain>/*` (plus
+   `http://localhost:3000/*` for local work). The old Embed API is no longer used. Note that the
+   current local Google key also needs its referrer to match the host you are testing.
 6. For optional address suggestions, enable
    **[Places API (New)](https://developers.google.com/maps/documentation/places/web-service/overview)**,
    create a separate API key
    restricted to that API, and set it as `GOOGLE_PLACES_API_KEY`. This key is used by the server;
-   it is not sent to the browser and must not use the Maps Embed key or an HTTP-referrer
+   it is not sent to the browser and must not use the browser map key or an HTTP-referrer
    restriction (leave Application restrictions as None, and set an API quota). The UI shows Google
    Maps attribution beside its custom suggestion list. The locate
    step still geocodes with LINZ; Google is not used for the final location match. Google's Places
@@ -196,6 +218,13 @@ per-IP rate limit reduce calls but cannot bring this under the original `$5` cei
 `GOOGLE_PLACES_API_KEY` unset if that ceiling is mandatory; otherwise set a Google Cloud quota and
 billing alert. See [DESIGN.md](DESIGN.md) for the full cost note.
 
+**Result map cost:** the marker map uses Google Maps JavaScript API Dynamic Maps, not the old free
+Embed API. Dynamic Maps currently has a 10,000-load monthly free cap and then about $7 per 1,000 at
+the first paid tier. At 90,000 result renders that is roughly **$560/month**; at 10x it is about
+**$4,550/month**. Leave the browser map key unset if the map is not needed or the cost is not
+acceptable. The map also sends the incident and repairer locations to Google when it loads; that
+third-party processing needs a privacy review before production.
+
 ### If address suggestions return 503
 
 The server log event is `address_suggestions_failed`; its `upstreamStatus` and `upstreamCode`
@@ -205,7 +234,7 @@ project:
 
 - **Places API (New)** is enabled (not just the legacy Places API);
 - the API key's API restrictions include **Places API (New)**;
-- the server key has no HTTP-referrer or IP restriction, and is not the browser Maps Embed key;
+- the server key has no HTTP-referrer or IP restriction, and is not the browser map key;
 - billing is enabled.
 
 You can test the key independently of the app:
@@ -219,6 +248,21 @@ curl -sS -X POST "https://places.googleapis.com/v1/places:autocomplete" \
 
 Expect HTTP 200 with `suggestions`. Google key/permission changes need a rebuild/redeploy because
 the app reads this value at build time.
+
+### If the result map does not load
+
+Check the browser console for a `RefererNotAllowedMapError` or an error saying Maps JavaScript API
+is not activated. The browser map key must:
+
+- have **Maps JavaScript API** enabled and included in its API restrictions;
+- have billing enabled;
+- have an HTTP referrer for the site origin you are testing (for example
+  `http://localhost:3000/*` locally and the Amplify domain in production);
+- be separate from `GOOGLE_PLACES_API_KEY`.
+
+When the browser key is absent, the UI intentionally renders no map. When the key is present but
+not authorized, the map area shows a safe unavailable message rather than exposing key details to
+the page.
 
 ### Controls that are now manual
 
@@ -281,7 +325,8 @@ Full design rationale, cost model, threat model and production recommendations:
 - [ ] Push the repository to GitHub/GitLab and connect it to AWS Amplify Hosting in Sydney.
 - [ ] Set the optional environment variables, deploy, and replace the live-URL placeholder in the
       submission form.
-- [ ] Restrict the Google Maps Embed key by API and HTTP referrer if the map is enabled.
+- [ ] Restrict the browser Maps JavaScript key by API and HTTP referrer if the result map is
+      enabled, and confirm it is separate from the server Places key.
 - [ ] If autocomplete is enabled, restrict the separate Places API (New) key, set a Google Cloud
       quota/billing alert, and verify the "Powered by Google Maps" attribution; otherwise leave
       `GOOGLE_PLACES_API_KEY` unset.

@@ -56,6 +56,7 @@ describe('locate service', () => {
     expect(result.body.repairers[0]).toEqual({
       id: 'R005',
       name: 'Queen St Motor Body',
+      location: { lat: -36.8485, lon: 174.7633 },
       distanceKm: 0.63,
     });
     expect(result.meta).toEqual({

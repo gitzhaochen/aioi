@@ -12,7 +12,7 @@ export interface AppConfig {
   suggestionRateLimitBurst: number;
   geocoderQueryUrl: string;
   logLevel: LogLevel;
-  googleMapsEmbedApiKey: string | null;
+  googleMapsApiKey: string | null;
   placeAutocompleteEnabled: boolean;
 }
 
@@ -21,11 +21,12 @@ export interface AppConfig {
  * Amplify Hosting does not automatically expose console environment variables
  * to Next.js server components at runtime; next.config.ts also writes the same
  * values into its `env` block. Changing them therefore needs a rebuild/redeploy.
- * They are non-secret configuration (the Maps Embed key is browser-visible).
+ * They are non-secret configuration (the browser map key is browser-visible).
  */
 const buildTimeEnv: NodeJS.ProcessEnv = {
   NODE_ENV: process.env.NODE_ENV,
   GOOGLE_MAPS_EMBED_API_KEY: process.env.GOOGLE_MAPS_EMBED_API_KEY,
+  GOOGLE_MAPS_JS_API_KEY: process.env.GOOGLE_MAPS_JS_API_KEY,
   GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY,
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
   ZONE_TIE_BREAK: process.env.ZONE_TIE_BREAK,
@@ -85,7 +86,8 @@ export function readConfig(env: NodeJS.ProcessEnv = buildTimeEnv): AppConfig {
     suggestionRateLimitBurst: parsePositiveInteger(env.SUGGESTION_RATE_LIMIT_BURST, 20),
     geocoderQueryUrl: env.LINZ_ADDRESS_QUERY_URL?.trim() || DEFAULT_LINZ_QUERY_URL,
     logLevel: parseLogLevel(env.LOG_LEVEL),
-    googleMapsEmbedApiKey: env.GOOGLE_MAPS_EMBED_API_KEY?.trim() || null,
+    googleMapsApiKey:
+      env.GOOGLE_MAPS_JS_API_KEY?.trim() || env.GOOGLE_MAPS_EMBED_API_KEY?.trim() || null,
     placeAutocompleteEnabled: Boolean(env.GOOGLE_PLACES_API_KEY?.trim()),
   };
 }

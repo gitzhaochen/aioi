@@ -1,7 +1,7 @@
 import Locator from '@/components/Locator';
 import { readConfig } from '@/lib/server/config';
 
-// Configuration is inlined at build time by next.config.ts. The Maps Embed key
+// Configuration is inlined at build time by next.config.ts. The browser map key
 // is intentionally browser-visible; the Places key stays in server code.
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,7 @@ export default function HomePage() {
       </header>
 
       <Locator
-        googleMapsEmbedApiKey={config.googleMapsEmbedApiKey}
+        googleMapsApiKey={config.googleMapsApiKey}
         placeAutocompleteEnabled={config.placeAutocompleteEnabled}
       />
 
@@ -49,6 +49,12 @@ export default function HomePage() {
           </a>
           ). Service zones and repairer data are supplied reference data.
         </p>
+        {config.googleMapsApiKey ? (
+          <p>
+            The result map is powered by Google Maps and sends the matched incident and repairer
+            locations to Google.
+          </p>
+        ) : null}
         <p>
           This service does not save addresses or current-location coordinates to a database or
           application log.

@@ -16,6 +16,7 @@ export interface LocateCandidate {
 export interface LocateRepairer {
   id: string;
   name: string;
+  location: LatLon;
   distanceKm: number;
 }
 
